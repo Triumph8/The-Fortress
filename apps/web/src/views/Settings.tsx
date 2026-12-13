@@ -1,0 +1,373 @@
+import {
+  type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, type MergeStrategy, NETWORK_SETTINGS,
+  type Settings,
+} from "@fortress/core";
+import { BundleReadError } from "@fortress/storage-web";
+import { type FormEvent, useEffect, useState } from "react";
+import { errorText, useApp } from "../context.ts";
+import type { ProviderView } from "../runtime.ts";
+
+export function SettingsView() {
+  return (
+    <div className="stack">
+      <General />
+      <Network />
+      <Providers />
+      <Data />
+      <Audit />
+    </div>
+  );
+}
+
+function useSettings() {
+  const { runtime, version, changed } = useApp();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  useEffect(() => {
+    void runtime.settings().then(setSettings);
+  }, [runtime, version]);
+  const set = async (key: string, value: unknown) => {
+    await runtime.store.setSetting(key, value);
+    changed();
+  };
+  return { settings, set };
+}
+
+/* ------------------------------------------------------------------ general */
+function General() {
+  const { settings, set } = useSettings();
+  const [name, setName] = useState("");
+  useEffect(() => setName(String(settings?.user_display_name ?? "")), [settings]);
+  if (!settings) return null;
+  return (
+    <section className="panel" aria-labelledby="s-general">
+      <h2 className="section-label" id="s-general">General</h2>
+      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); void set("user_display_name", name.trim()); }}>
+        <label className="field">
+          Your name <span className="hint">Shared with the model so it can address you. Leave empty to omit.</span>
+          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <button className="btn small" type="submit" disabled={name.trim() === settings.user_display_name}>Save name</button>
+      </form>
+      <label className="check">
+        <input type="checkbox" checked={settings.reduce_motion === true} onChange={(e) => void set("reduce_motion", e.target.checked)} />
+        Reduce motion
+      </label>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ network */
+function Network() {
+  const { settings, set } = useSettings();
+  if (!settings) return null;
+  const lan = settings[NETWORK_SETTINGS.localNetwork] === true;
+  const web = settings[NETWORK_SETTINGS.internet] === true;
+  return (
+    <section className="panel" aria-labelledby="s-network">
+      <h2 className="section-label" id="s-network">Network</h2>
+      <p className="muted">
+        The Fortress works offline. Each kind of connection is off until you switch it on, and nothing falls back to a
+        less private option if a local model fails. Every request is recorded in the audit log below.
+      </p>
+      <label className="switch">
+        <input type="checkbox" role="switch" checked={lan} onChange={(e) => void set(NETWORK_SETTINGS.localNetwork, e.target.checked)} />
+        <span><strong>Local network</strong><span className="hint">Servers on this computer or your home network, such as LM Studio.</span></span>
+      </label>
+      <label className="switch">
+        <input type="checkbox" role="switch" checked={web} onChange={(e) => void set(NETWORK_SETTINGS.internet, e.target.checked)} />
+        <span><strong>Internet</strong><span className="hint">Servers outside your network. No feature in this version needs it.</span></span>
+      </label>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- providers */
+const STATUS_TEXT = (p: ProviderView): { text: string; tone: "ok" | "amber" | "" } => {
+  const s = p.status;
+  if (!p.config.enabled) return { text: "Off", tone: "" };
+  if (s.availability === "available") return { text: `Available · ${s.models.length} model${s.models.length === 1 ? "" : "s"}`, tone: "ok" };
+  if (s.reason === "policy-blocked") return { text: "Blocked by your network settings", tone: "amber" };
+  return { text: s.message ?? s.reason ?? s.availability, tone: "amber" };
+};
+
+const LOCALITY_LABEL: Record<string, string> = { "on-device": "On this device", "local-network": "Local network", internet: "Internet" };
+
+function Providers() {
+  const { runtime, version, changed } = useApp();
+  const { settings, set } = useSettings();
+  const [providers, setProviders] = useState<ProviderView[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => runtime.providers().then(setProviders).catch((e) => setError(errorText(e)));
+  useEffect(() => {
+    void load();
+  }, [runtime, version]);
+
+  const defaultId = settings?.default_provider_id as string | null | undefined;
+
+  const addMock = async () => {
+    const c = await runtime.saveProvider({ kind: "mock", display_name: "Test provider (not AI)", endpoint: "", enabled: true, options: {} });
+    if (!defaultId) await set("default_provider_id", c.id);
+    changed();
+  };
+
+  const toggle = async (p: ProviderView, enabled: boolean) => {
+    await runtime.saveProvider({ ...p.config, enabled });
+    changed();
+  };
+
+  const remove = async (p: ProviderView) => {
+    await runtime.store.deleteProviderConfig(p.config.id);
+    if (defaultId === p.config.id) await set("default_provider_id", null);
+    setConfirming(null);
+    changed();
+  };
+
+  return (
+    <section className="panel" aria-labelledby="s-providers">
+      <h2 className="section-label" id="s-providers">AI providers</h2>
+      {error && <div className="notice inline">{error}</div>}
+      {providers?.length === 0 && <p className="muted">No provider yet. Your messages are still saved; add one to get replies.</p>}
+      <div className="provider-list">
+        {providers?.map((p) => {
+          const st = STATUS_TEXT(p);
+          return (
+            <article key={p.config.id} className="provider" aria-label={p.config.display_name}>
+              <div className="provider-head">
+                <strong>{p.config.display_name}</strong>
+                <span className="tag">{LOCALITY_LABEL[p.locality] ?? p.locality}</span>
+                <span className={`tag ${st.tone}`} data-testid="provider-status">{st.text}</span>
+              </div>
+              {p.config.endpoint && <div className="meta"><span>{p.config.endpoint}</span></div>}
+              {p.status.models.length > 0 && (
+                <ul className="models">
+                  {p.status.models.slice(0, 8).map((m) => (
+                    <li key={m.id}>
+                      <code>{m.id}</code>
+                      <span className="muted"> · context {m.contextWindow.toLocaleString()} tokens · {m.capabilities.streaming ? "streaming" : "no streaming"} · {m.capabilities.toolCalling ? "tools" : "no tools"} · structured output: {m.capabilities.structuredOutput}</span>
+                    </li>
+                  ))}
+                  {p.status.models.length > 8 && <li className="muted">and {p.status.models.length - 8} more</li>}
+                </ul>
+              )}
+              {p.config.kind === "mock" && <p className="muted small">Repeats your message back. For testing the app only; it is not AI.</p>}
+              <div className="row-actions">
+                <label className="check compact">
+                  <input type="checkbox" checked={p.config.enabled} onChange={(e) => void toggle(p, e.target.checked)} /> Enabled
+                </label>
+                <label className="check compact">
+                  <input type="radio" name="default-provider" checked={defaultId === p.config.id} onChange={() => void set("default_provider_id", p.config.id)} /> Default
+                </label>
+                {confirming === p.config.id ? (
+                  <>
+                    <button className="btn small primary danger" type="button" onClick={() => void remove(p)}>Remove</button>
+                    <button className="btn small ghost" type="button" onClick={() => setConfirming(null)}>Cancel</button>
+                  </>
+                ) : (
+                  <button className="btn small ghost danger" type="button" onClick={() => setConfirming(p.config.id)}>Remove…</button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <div className="row-actions top-gap">
+        <button className="btn small" type="button" onClick={() => void load()}>Check again</button>
+        <button className="btn small" type="button" onClick={() => void addMock()}>Add test provider</button>
+        <button className="btn small" type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Add a model server…</button>
+      </div>
+      {adding && <AddServer onDone={() => { setAdding(false); changed(); }} />}
+    </section>
+  );
+}
+
+function AddServer({ onDone }: { onDone: () => void }) {
+  const { runtime } = useApp();
+  const [name, setName] = useState("LM Studio");
+  const [endpoint, setEndpoint] = useState("http://localhost:1234/v1");
+  const [model, setModel] = useState("");
+  const [context, setContext] = useState("4096");
+  const [error, setError] = useState<string | null>(null);
+
+  let locality: string | null = null;
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol === "http:" || u.protocol === "https:") locality = classifyEndpoint(endpoint);
+  } catch {
+    locality = null;
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cw = Number(context);
+    if (!locality) return setError("Enter a full http:// or https:// address.");
+    if (!Number.isInteger(cw) || cw < 512 || cw > 2_000_000) return setError("Context size must be a whole number of at least 512.");
+    if (!name.trim()) return setError("Give the server a name.");
+    await runtime.saveProvider({
+      kind: "openai-compatible", display_name: name.trim(), endpoint: endpoint.trim(), enabled: true,
+      options: { context_window: cw, ...(model.trim() ? { default_model: model.trim() } : {}) },
+    });
+    onDone();
+  };
+
+  return (
+    <form className="sub-form" onSubmit={submit} aria-label="Add a model server">
+      <p className="muted small">Any server that speaks the OpenAI chat API: LM Studio, llama.cpp server, or Ollama (use its <code>/v1</code> address).</p>
+      <label className="field">Name<input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="field">
+        Address
+        <span className="hint">{locality ? `Counts as: ${LOCALITY_LABEL[locality]}. It is only contacted while that switch is on.` : "For example http://localhost:1234/v1"}</span>
+        <input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} inputMode="url" />
+      </label>
+      <label className="field">Model (optional)<span className="hint">Leave empty to use the first model the server lists.</span><input value={model} onChange={(e) => setModel(e.target.value)} /></label>
+      <label className="field">Context size (tokens)<input value={context} onChange={(e) => setContext(e.target.value)} inputMode="numeric" /></label>
+      {error && <div className="notice inline" role="alert">{error}</div>}
+      <div className="row-actions"><button className="btn small primary" type="submit">Add server</button></div>
+    </form>
+  );
+}
+
+/* --------------------------------------------------------------------- data */
+function Data() {
+  const { runtime, changed } = useApp();
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ name: string; data: BundleData } | null>(null);
+  const [strategy, setStrategy] = useState<MergeStrategy>("skip");
+  const [result, setResult] = useState<ImportCounts | null>(null);
+  const [wiping, setWiping] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+
+  const exportNow = async () => {
+    const bytes = await runtime.exportBundle();
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fortress-${new Date().toISOString().slice(0, 10)}.fortress`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setMessage("Export created.");
+    changed();
+  };
+
+  const choose = async (file: File | undefined) => {
+    setResult(null);
+    setPending(null);
+    setMessage(null);
+    if (!file) return;
+    try {
+      const parsed = await runtime.readBundle(new Uint8Array(await file.arrayBuffer()));
+      if (!parsed.ok) {
+        const where = parsed.error.line ? ` (${parsed.error.file}, line ${parsed.error.line})` : ` (${parsed.error.file})`;
+        return setMessage(`This file cannot be imported: ${parsed.error.message}${where}. Nothing was changed.`);
+      }
+      setPending({ name: file.name, data: parsed.data });
+    } catch (e) {
+      setMessage(e instanceof BundleReadError ? e.message : `Could not read the file: ${errorText(e)}`);
+    }
+  };
+
+  const importNow = async () => {
+    if (!pending) return;
+    try {
+      setResult(await runtime.importBundle(pending.data, strategy));
+      setPending(null);
+      changed();
+    } catch (e) {
+      setMessage(`Import failed and nothing was changed: ${errorText(e)}`);
+    }
+  };
+
+  const wipeNow = async () => {
+    await runtime.wipe();
+    setWiping(false);
+    setWipeText("");
+    setMessage("All data was deleted.");
+    changed();
+  };
+
+  return (
+    <section className="panel" aria-labelledby="s-data">
+      <h2 className="section-label" id="s-data">Your data</h2>
+      <p className="muted">
+        {runtime.storage.persistent ? "Stored in this browser's private storage for this site." : "Kept in memory only: it is lost when this page closes."}{" "}
+        Export makes a <code>.fortress</code> file you can keep, inspect (it is a zip of JSON lines) or import later, including into the future iPhone app.
+        Exports never contain the audit log, and provider settings are always imported switched off.
+      </p>
+      <div className="row-actions">
+        <button className="btn small" type="button" onClick={() => void exportNow()}>Export everything</button>
+        <label className="btn small file-btn">
+          Import a file…
+          <input type="file" accept=".fortress,.zip,application/zip" aria-label="Import file" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        <button className="btn small ghost danger" type="button" onClick={() => setWiping(true)}>Delete all data…</button>
+      </div>
+      {message && <p className="result" role="status">{message}</p>}
+      {pending && (
+        <div className="sub-form" aria-label="Import preview">
+          <p><strong>{pending.name}</strong> contains {pending.data.conversations.length} conversations, {pending.data.messages.length} messages, {pending.data.memories.length} memories, {pending.data.provider_configs.length} providers and {pending.data.settings.length} settings.</p>
+          <label className="field">
+            When an item already exists
+            <select value={strategy} onChange={(e) => setStrategy(e.target.value as MergeStrategy)}>
+              <option value="skip">Keep mine (skip it)</option>
+              <option value="replace">Replace mine with the file's</option>
+            </select>
+          </label>
+          <div className="row-actions">
+            <button className="btn small primary" type="button" onClick={() => void importNow()}>Import</button>
+            <button className="btn small ghost" type="button" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {result && (
+        <p className="result" role="status">
+          Imported: {Object.entries(result).map(([t, c]) => `${t.replace("_", " ")} ${c.inserted} new, ${c.replaced} replaced, ${c.skipped} skipped`).join("; ")}.
+        </p>
+      )}
+      {wiping && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm delete all">
+          <span>This permanently deletes every conversation, memory, provider, setting and audit entry in this browser. Export first if you want a copy. Type <strong>delete</strong> to confirm.</span>
+          <input aria-label="Type delete to confirm" value={wipeText} onChange={(e) => setWipeText(e.target.value)} />
+          <button className="btn small primary danger" type="button" disabled={wipeText.trim().toLowerCase() !== "delete"} onClick={() => void wipeNow()}>Delete everything</button>
+          <button className="btn small ghost" type="button" onClick={() => { setWiping(false); setWipeText(""); }}>Cancel</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------- audit */
+const describe = (e: AuditEvent) => {
+  const d = e.detail as Record<string, unknown>;
+  if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
+  if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
+  return JSON.stringify(d);
+};
+
+function Audit() {
+  const { runtime, version } = useApp();
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  useEffect(() => {
+    const load = () => void runtime.store.listAudit(100).then(setEvents);
+    load();
+    return runtime.onAudit(load); // requests also happen in the background, e.g. provider checks
+  }, [runtime, version]);
+  return (
+    <section className="panel" aria-labelledby="s-audit">
+      <h2 className="section-label" id="s-audit">Audit log</h2>
+      <p className="muted">Every network request (sent, failed or blocked) and every export, import and deletion. Newest first.</p>
+      {events.length === 0 ? <p className="muted">Nothing yet.</p> : (
+        <ol className="audit" aria-label="Audit events">
+          {events.map((e) => (
+            <li key={e.id}>
+              <time dateTime={e.at}>{new Date(e.at).toLocaleString()}</time>
+              <span className={`tag ${e.kind === "egress" ? "cyan" : ""}`}>{e.kind}</span>
+              <span className="what">{describe(e)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

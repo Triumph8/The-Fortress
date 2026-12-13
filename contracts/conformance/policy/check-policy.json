@@ -1,0 +1,11 @@
+[
+  { "name": "on-device always allowed", "input": { "locality": "on-device", "settings": {} }, "expected": { "allowed": true } },
+  { "name": "local-network off by default", "input": { "locality": "local-network", "settings": {} }, "expected": { "allowed": false, "reason": "local-network-disabled" } },
+  { "name": "internet off by default", "input": { "locality": "internet", "settings": {} }, "expected": { "allowed": false, "reason": "internet-disabled" } },
+  { "name": "local-network on", "input": { "locality": "local-network", "settings": { "network.local_network.enabled": true } }, "expected": { "allowed": true } },
+  { "name": "internet switch does not allow local network", "input": { "locality": "local-network", "settings": { "network.internet.enabled": true } }, "expected": { "allowed": false, "reason": "local-network-disabled" } },
+  { "name": "local switch does not allow internet", "input": { "locality": "internet", "settings": { "network.local_network.enabled": true } }, "expected": { "allowed": false, "reason": "internet-disabled" } },
+  { "name": "internet on", "input": { "locality": "internet", "settings": { "network.internet.enabled": true } }, "expected": { "allowed": true } },
+  { "name": "non-boolean is false", "input": { "locality": "internet", "settings": { "network.internet.enabled": "true" } }, "expected": { "allowed": false, "reason": "internet-disabled" } },
+  { "name": "truthy number is false", "input": { "locality": "local-network", "settings": { "network.local_network.enabled": 1 } }, "expected": { "allowed": false, "reason": "local-network-disabled" } }
+]

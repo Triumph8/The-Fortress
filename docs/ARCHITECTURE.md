@@ -1,16 +1,17 @@
-# The Fortress: Architecture v2 (proposal)
+# The Fortress: Architecture v2
 
-**Status:** proposed, awaiting approval. Nothing in this document has been implemented yet.
-**Supersedes, when approved:** the Python/FastAPI architecture of v0.1–v0.2 (`documentation/ARCHITECTURE.md`).
-**Governed by:** *Final Architecture Decisions* (approved). Where this proposal goes
-beyond or conflicts with that document, it says so in §0 and asks for a decision.
+**Status:** approved on 2026-12-13 ("Approve, start Phase 1"). Phase 1 is implemented; see §10.
+**Supersedes:** the Python/FastAPI architecture of v0.1–v0.2 (now `legacy/python-prototype/documentation/ARCHITECTURE.md`).
+**Governed by:** *Final Architecture Decisions* (approved). Changes to this document need
+the owner's approval first; record them in [decisions.md](decisions.md).
 
 ---
 
-## 0. Decisions needed before implementation
+## 0. Decisions (approved 2026-12-13)
 
 These are the points where the approved decisions, the existing code and practical
-constraints meet. Each has a recommendation. None is applied until you approve it.
+constraints met. All ten recommendations below were approved together; each is recorded
+as an ADR in [decisions.md](decisions.md).
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -458,3 +459,41 @@ Each one is automated unless marked *(manual)*.
 **Definition of done for Phase 1:** all automated tests above pass in CI, the
 manual checks are recorded in the phase report, and the documentation describes
 what exists. Nothing is presented as complete that is not.
+
+---
+
+## 10. Phase 1 status (2026-12-13)
+
+Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everything automated.
+
+| # | Acceptance test | Verified by |
+|---|---|---|
+| 1 | `npm ci`, typecheck, test and build pass | `npm ci && npm run check && npm run build`; CI workflow |
+| 2 | Network APIs outside `egress-web` fail the lint | `scripts/test/architecture.test.ts` |
+| 3 | `core` has no DOM, storage or network imports | core's tsconfig (`lib: ES2022`, `types: []`) + architecture test |
+| 4 | Migration 0001 is idempotent | `packages/storage-web/test/store.test.ts` |
+| 5 | All conformance vectors pass | `packages/core/test/conformance.test.ts` (76 vectors, plus a bundle round-trip) |
+| 6 | Data survives a reload (OPFS) | **Manual**, done in Chromium (the app's browser pane): six messages incl. a partial one survived a reload |
+| 7 | Export → wipe → import gives identical data | `store.test.ts` |
+| 8 | Invalid bundle rejected, nothing changed | `store.test.ts`, conformance, `apps/web/test/settings.test.tsx` |
+| 9 | Deleting a conversation removes its messages, incl. from exports | `store.test.ts`, `command.test.tsx` |
+| 10 | No provider: message saved, reason shown | `conversation.test.ts`, `command.test.tsx` |
+| 11 | Mock streams; Stop keeps a `partial` reply | `conversation.test.ts`, `command.test.tsx`; also checked in the browser |
+| 12 | Local network off: `policy-blocked`, zero fetch calls | `egress.test.ts`, `providers.test.ts`, `settings.test.tsx` |
+| 13 | Local network on: stream from a stub server + audit event | `egress.test.ts` (real HTTP server on 127.0.0.1), `providers.test.ts`, `settings.test.tsx` |
+| 14 | Never falls back to a less local provider | conformance `select.json`, `conversation.test.ts` |
+| 15 | 4096-token budget keeps persona/guardrails, trims history, reports drops | conformance `assemble.json`, `conversation.test.ts` |
+| 16 | Command CRUD; Markdown renders no script/img | `command.test.tsx` |
+| 17 | Settings first run: switches off; provider status and capabilities; audit log | `settings.test.tsx` |
+| 18 | Look carries over; works at 375 px | **Manual**, done: no horizontal overflow at 375 px on Command, threads drawer and Settings |
+| 19 | A real LM Studio model streams | **Not done**: no LM Studio or Ollama server was running on this laptop. The protocol is covered by the stub server. |
+
+### Implementation notes (no change to the approved decisions)
+
+* The architecture lint is a small script (`scripts/check-architecture.mjs`) instead of
+  ESLint, to avoid a large dependency tree. It also enforces package dependency direction.
+* Bundle import checks one more reference than first specified: a memory's
+  `source_message_id` must exist (`contracts/bundle-spec.md` updated, vector added).
+* The gateway refuses HTTP redirects, sends no cookies or referrer, and logs URLs without
+  query strings. A redirect could otherwise carry an approved local request to the internet.
+* `fflate` (zip) lives in `storage-web`, not the app.

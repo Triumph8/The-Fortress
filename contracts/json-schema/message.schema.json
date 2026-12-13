@@ -1,0 +1,16 @@
+{
+  "$id": "fortress/message",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "conversation_id", "role", "content", "provider_id", "model_id", "status", "created_at"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "conversation_id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "role": { "enum": ["user", "assistant", "system", "tool"] },
+    "content": { "type": "string" },
+    "provider_id": { "type": ["string", "null"] },
+    "model_id": { "type": ["string", "null"] },
+    "status": { "enum": ["complete", "partial", "error"] },
+    "created_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" }
+  }
+}

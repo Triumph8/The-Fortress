@@ -1,0 +1,56 @@
+# Platform limitations
+
+What each platform can and cannot do, as known on 2026-12-13. Facts about Apple
+platforms must be re-checked when Phase 6 starts.
+
+## Browser prototype (`apps/web`)
+
+**Storage**
+* Data is kept in SQLite (WebAssembly) in a Web Worker, stored in the browser's
+  Origin Private File System (OPFS) through SQLite's `opfs-sahpool` driver. It needs no
+  special server headers.
+* Storage belongs to one browser profile and one site address. `localhost:5173` and a
+  deployed address have separate data. Clearing site data deletes it. **Export regularly.**
+* Only one tab can hold the database at a time. A second tab opens a temporary in-memory
+  copy and says so (checked in Chromium). A browser without OPFS (old browsers, some
+  private modes) does the same with a warning that data will be lost when the page closes.
+* Browsers may evict storage under disk pressure unless it is marked persistent. Phase 1
+  does not yet request persistent storage (`navigator.storage.persist()`).
+* Data is not encrypted at rest beyond what the operating system provides.
+
+**Models**
+* No model runs inside the browser. Downloading models to this laptop is excluded.
+  Chrome's built-in model and WebLLM are noted for later investigation only.
+* Replies come from the **test provider** (not AI) or from an OpenAI-compatible server
+  such as LM Studio, llama.cpp server or Ollama, with *Local network* switched on.
+* **LM Studio needs "Enable CORS"** in its server settings, because the page
+  (`localhost:5173`) and the server (`localhost:1234`) are different origins. Ollama
+  needs `OLLAMA_ORIGINS` to include the page's address.
+* A page served over `https://` cannot call an `http://` server (mixed content). Use the
+  local dev server, or a server with HTTPS.
+* Context sizes reported for OpenAI-compatible servers are what you enter (default
+  4096); the server's real limit is not discovered automatically.
+
+**Verification**
+* Persistence across reloads and the 375 px layout were checked by hand in Chromium.
+  Firefox and Safari have not been tested. Safari's OPFS support for this driver needs
+  checking before relying on it.
+
+## Native iPhone app (Phase 6+, not started)
+
+* No iOS code is compiled until a macOS build environment exists (decision D8).
+* **Apple Foundation Models** (iOS 26+) run only on Apple Intelligence–capable iPhones
+  with Apple Intelligence on and the model downloaded; the context window is small.
+* **MLX Swift / llama.cpp**: limited by memory (a 3B 4-bit model needs about 2 GB),
+  heat and app size. Models are downloaded only by explicit user action. Whether the
+  increased-memory entitlement is available to sideloaded apps must be confirmed.
+* **Sideloading**: free Apple ID signing expires after 7 days and limits entitlements;
+  a paid developer account lasts a year.
+* The iPhone app is a genuine SwiftUI app. It will not wrap this web prototype in a WebView.
+
+## Development laptop (Windows)
+
+* Node.js and npm are the only requirements; no build tools, Docker or Python are needed
+  for the web prototype. The frozen Python app still needs its own virtual environment.
+* Windows PowerShell's default execution policy blocks `npm.ps1`. Use `npm.cmd`, or run
+  npm from Command Prompt or Git Bash.

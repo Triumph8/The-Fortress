@@ -1,0 +1,503 @@
+[
+  {
+    "name": "small exact case: labels, user name, reasoning stripped",
+    "input": {
+      "budget": 4096,
+      "persona": {
+        "system_prompt": "You are F.",
+        "guardrails": [
+          "Be honest."
+        ]
+      },
+      "userName": "Kal",
+      "memories": [
+        {
+          "content": "Likes tea",
+          "origin": "user_stated"
+        },
+        {
+          "content": "Lives by sea",
+          "origin": "inferred"
+        }
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "<think>hmm</think>\n\nHello!"
+        }
+      ],
+      "current": "How are you?"
+    },
+    "expected": {
+      "ok": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are F.\n\nRules:\n- Be honest.\n\nThe user's name is Kal.\n\nKnown facts about the user:\n- Likes tea (stated by user)\n- Lives by sea (inferred, confirmed by user)"
+        },
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "Hello!"
+        },
+        {
+          "role": "user",
+          "content": "How are you?"
+        }
+      ],
+      "report": {
+        "budget": 4096,
+        "replyReserve": 1024,
+        "estimatedTokens": 62,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "history": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "4K budget: memories capped at 40%, oldest history trimmed",
+    "input": {
+      "budget": 4096,
+      "persona": {
+        "system_prompt": {
+          "$pad": [
+            "",
+            "P",
+            400
+          ]
+        },
+        "guardrails": [
+          {
+            "$pad": [
+              "",
+              "G",
+              36
+            ]
+          }
+        ]
+      },
+      "memories": [
+        {
+          "content": {
+            "$pad": [
+              "m0-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m1-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m2-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m3-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m4-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m5-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m6-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m7-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m8-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m9-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m10-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        },
+        {
+          "content": {
+            "$pad": [
+              "m11-",
+              "y",
+              396
+            ]
+          },
+          "origin": "user_stated"
+        }
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "h0-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "assistant",
+          "content": {
+            "$pad": [
+              "h1-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "h2-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "assistant",
+          "content": {
+            "$pad": [
+              "h3-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "h4-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "assistant",
+          "content": {
+            "$pad": [
+              "h5-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "h6-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "assistant",
+          "content": {
+            "$pad": [
+              "h7-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "h8-",
+              "x",
+              796
+            ]
+          }
+        },
+        {
+          "role": "assistant",
+          "content": {
+            "$pad": [
+              "h9-",
+              "x",
+              796
+            ]
+          }
+        }
+      ],
+      "current": "hello"
+    },
+    "expected": {
+      "ok": true,
+      "keptHistoryFirst": {
+        "$pad": [
+          "h2-",
+          "x",
+          796
+        ]
+      },
+      "messageCount": 10,
+      "memoriesIncluded": 11,
+      "report": {
+        "budget": 4096,
+        "replyReserve": 1024,
+        "estimatedTokens": 2897,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 1,
+          "history": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "overflow when persona plus current message exceed the budget",
+    "input": {
+      "budget": 256,
+      "persona": {
+        "system_prompt": {
+          "$pad": [
+            "",
+            "P",
+            400
+          ]
+        },
+        "guardrails": [
+          {
+            "$pad": [
+              "",
+              "G",
+              36
+            ]
+          }
+        ]
+      },
+      "memories": [],
+      "history": [],
+      "current": {
+        "$pad": [
+          "",
+          "z",
+          400
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "reason": "context-overflow"
+    }
+  },
+  {
+    "name": "reasoning-only assistant messages are dropped without counting",
+    "input": {
+      "budget": 4096,
+      "persona": {
+        "system_prompt": "S",
+        "guardrails": []
+      },
+      "memories": [],
+      "history": [
+        {
+          "role": "user",
+          "content": "a"
+        },
+        {
+          "role": "assistant",
+          "content": "<think>only thinking</think>"
+        },
+        {
+          "role": "assistant",
+          "content": "  <think>never closed"
+        }
+      ],
+      "current": "b"
+    },
+    "expected": {
+      "ok": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "S"
+        },
+        {
+          "role": "user",
+          "content": "a"
+        },
+        {
+          "role": "user",
+          "content": "b"
+        }
+      ],
+      "report": {
+        "budget": 4096,
+        "replyReserve": 1024,
+        "estimatedTokens": 15,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "history": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "agent instructions included when they fit",
+    "input": {
+      "budget": 4096,
+      "persona": {
+        "system_prompt": "S",
+        "guardrails": []
+      },
+      "memories": [],
+      "history": [],
+      "agentInstructions": "Answer in verse.",
+      "current": "b"
+    },
+    "expected": {
+      "ok": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "S\n\nCurrent role instructions:\nAnswer in verse."
+        },
+        {
+          "role": "user",
+          "content": "b"
+        }
+      ],
+      "report": {
+        "budget": 4096,
+        "replyReserve": 1024,
+        "estimatedTokens": 21,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "history": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "tiny budget: reply reserve is a quarter of the budget",
+    "input": {
+      "budget": 100,
+      "persona": {
+        "system_prompt": "S",
+        "guardrails": []
+      },
+      "memories": [],
+      "history": [
+        {
+          "role": "user",
+          "content": {
+            "$pad": [
+              "",
+              "q",
+              200
+            ]
+          }
+        }
+      ],
+      "current": "b"
+    },
+    "expected": {
+      "ok": true,
+      "messageCount": 3,
+      "report": {
+        "budget": 100,
+        "replyReserve": 25,
+        "estimatedTokens": 64,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "history": 0
+        }
+      }
+    }
+  }
+]

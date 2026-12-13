@@ -1,0 +1,10 @@
+{
+  "$id": "fortress/setting",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "value"],
+  "properties": {
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.]{0,99}$" },
+    "value": {}
+  }
+}

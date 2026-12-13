@@ -1,0 +1,15 @@
+[
+  { "name": "only active, confirmed, non-unverified memories; ordered by origin then recency then id",
+    "input": { "memories": [
+      { "id": "a", "origin": "inferred",    "review_status": "confirmed", "status": "active",   "updated_at": "2026-12-13T10:00:00.000Z" },
+      { "id": "b", "origin": "user_stated", "review_status": "confirmed", "status": "active",   "updated_at": "2026-12-12T10:00:00.000Z" },
+      { "id": "c", "origin": "user_stated", "review_status": "confirmed", "status": "active",   "updated_at": "2026-12-13T09:00:00.000Z" },
+      { "id": "d", "origin": "inferred",    "review_status": "pending",   "status": "active",   "updated_at": "2026-12-13T11:00:00.000Z" },
+      { "id": "e", "origin": "user_stated", "review_status": "confirmed", "status": "archived", "updated_at": "2026-12-13T11:00:00.000Z" },
+      { "id": "f", "origin": "unverified",  "review_status": "confirmed", "status": "active",   "updated_at": "2026-12-13T11:00:00.000Z" },
+      { "id": "g", "origin": "imported",    "review_status": "confirmed", "status": "active",   "updated_at": "2026-12-01T00:00:00.000Z" },
+      { "id": "h", "origin": "inferred",    "review_status": "rejected",  "status": "active",   "updated_at": "2026-12-13T11:00:00.000Z" },
+      { "id": "i2", "origin": "user_stated", "review_status": "confirmed", "status": "active",  "updated_at": "2026-12-12T10:00:00.000Z" }
+    ] },
+    "expected": ["c", "b", "i2", "g", "a"] }
+]

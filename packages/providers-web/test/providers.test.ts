@@ -1,0 +1,112 @@
+import { DEFAULT_PERSONA, ConversationService, createUuidV7, type GenerateEvent, type ProviderConfig } from "@fortress/core";
+import { createEgress } from "@fortress/egress-web";
+import { migrate, SqliteStore } from "@fortress/storage-web";
+import { openMemoryDriver } from "@fortress/storage-web/memory";
+import { randomBytes } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { startStub } from "../../egress-web/test/stub-server.ts";
+import { buildProvider, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
+
+const never = { aborted: false, addEventListener() {}, removeEventListener() {} };
+const collect = async <T>(g: AsyncIterable<T>) => { const o: T[] = []; for await (const x of g) o.push(x); return o; };
+const text = (evs: GenerateEvent[]) => evs.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta);
+
+const config = (endpoint: string, options: Record<string, unknown> = {}): ProviderConfig => ({
+  id: "lm", kind: "openai-compatible", display_name: "LM Studio", endpoint, enabled: true, options,
+  created_at: "2026-12-13T10:00:00.000Z", updated_at: "2026-12-13T10:00:00.000Z",
+});
+
+let stub: Awaited<ReturnType<typeof startStub>> | null = null;
+afterEach(async () => { await stub?.close(); stub = null; });
+
+describe("mock provider (provider-spec §4)", () => {
+  it("replies with the exact script, split at spaces", async () => {
+    const evs = await collect(new MockProvider("mock").generate({ model: "fortress-mock", messages: [{ role: "user", content: "Hi there" }] }, never));
+    expect(text(evs)).toEqual(["Test ", "provider ", "(not ", "AI). ", "You ", "said: ", '"Hi ', 'there"']);
+    expect(text(evs).join("")).toBe('Test provider (not AI). You said: "Hi there"');
+    expect(evs.at(-1)).toEqual({ type: "done", finishReason: "stop", model: "fortress-mock" });
+  });
+
+  it("/fail gives an internal error after the first piece", async () => {
+    const evs = await collect(new MockProvider("mock").generate({ model: "m", messages: [{ role: "user", content: "/fail" }] }, never));
+    expect(evs.map((e) => e.type)).toEqual(["text", "error"]);
+    expect(evs[1]).toMatchObject({ error: { code: "internal" } });
+  });
+
+  it("stops when cancelled", async () => {
+    const c = new AbortController();
+    const p = new MockProvider("mock", async () => c.abort());
+    const evs = await collect(p.generate({ model: "m", messages: [{ role: "user", content: "a b c d" }] }, c.signal));
+    expect(evs.map((e) => e.type)).toEqual(["text", "done"]);
+    expect(evs[1]).toMatchObject({ finishReason: "cancelled" });
+  });
+
+  it("is on-device and reports its one model", async () => {
+    const p = new MockProvider("mock");
+    expect(p.locality).toBe("on-device");
+    expect((await p.discover()).models).toMatchObject([{ id: "fortress-mock", contextWindow: 4096, capabilities: { streaming: true, toolCalling: false } }]);
+  });
+});
+
+describe("openai-compatible provider", () => {
+  const egressWith = (settings: Record<string, unknown>) =>
+    createEgress({ fetch, settings: async () => settings, audit: async () => {} });
+
+  it("derives locality from its endpoint", () => {
+    const e = egressWith({});
+    expect(new OpenAICompatibleProvider(config("http://localhost:1234/v1"), e).locality).toBe("local-network");
+    expect(new OpenAICompatibleProvider(config("https://api.example.com/v1"), e).locality).toBe("internet");
+  });
+
+  it("discovery while blocked reports policy-blocked and sends nothing", async () => {
+    stub = await startStub();
+    const p = new OpenAICompatibleProvider(config(stub.endpoint), egressWith({}));
+    expect(await p.discover()).toMatchObject({ availability: "unavailable", reason: "policy-blocked", models: [] });
+    expect(stub.requests).toEqual([]);
+  });
+
+  it("discovers models (configured default first) and streams a reply", async () => {
+    stub = await startStub({ models: ["a-model", "qwen-test"] });
+    const p = new OpenAICompatibleProvider(config(stub.endpoint, { default_model: "qwen-test", context_window: 8192 }), egressWith({ "network.local_network.enabled": true }));
+    const status = await p.discover();
+    expect(status.models.map((m) => [m.id, m.contextWindow])).toEqual([["qwen-test", 8192], ["a-model", 8192]]);
+    const evs = await collect(p.generate({ model: "qwen-test", messages: [{ role: "user", content: "Hi" }] }, never));
+    expect(text(evs).join("")).toBe("Hello from the stub.");
+    expect(evs.at(-1)).toEqual({ type: "done", finishReason: "stop", model: "qwen-test" });
+    expect(stub.requests[1]!.body).toMatchObject({ model: "qwen-test", stream: true, messages: [{ role: "user", content: "Hi" }] });
+  });
+
+  it("a server with no model loaded asks the user to act", async () => {
+    stub = await startStub({ models: [] });
+    const p = new OpenAICompatibleProvider(config(stub.endpoint), egressWith({ "network.local_network.enabled": true }));
+    expect(await p.discover()).toMatchObject({ availability: "needs-user-action", reason: "no-models" });
+  });
+
+  it("an unreachable server is unavailable, not an exception", async () => {
+    const p = new OpenAICompatibleProvider(config("http://127.0.0.1:9/v1"), egressWith({ "network.local_network.enabled": true }));
+    expect(await p.discover()).toMatchObject({ availability: "unavailable", reason: "server-unreachable" });
+    const evs = await collect(p.generate({ model: "x", messages: [] }, never));
+    expect(evs).toMatchObject([{ type: "error", error: { code: "network" } }]);
+  });
+
+  it("end to end: a conversation turn against the stub server, saved to SQLite", async () => {
+    stub = await startStub();
+    const driver = await openMemoryDriver();
+    await migrate(driver, "2026-12-13T10:00:00.000Z");
+    const store = new SqliteStore(driver);
+    await store.setSetting("network.local_network.enabled", true);
+    await store.upsertProviderConfig(config(stub.endpoint));
+    let t = Date.parse("2026-12-13T10:00:00.000Z");
+    const clock = { nowMs: () => (t += 1) };
+    const egress = createEgress({ fetch, settings: () => store.getSettings(), audit: async (detail) => store.appendAudit({ id: crypto.randomUUID(), at: "2026-12-13T10:00:00.000Z", kind: "egress", detail }) });
+    const svc = new ConversationService({
+      store, clock, ids: createUuidV7(clock.nowMs, (n) => new Uint8Array(randomBytes(n))), persona: DEFAULT_PERSONA,
+      providers: async () => (await store.listProviderConfigs()).map((c) => ({ config: c, provider: buildProvider(c, { egress })! })),
+    });
+    const c = await svc.create();
+    const evs = await collect(svc.send(c.id, "Hello", never));
+    expect(evs.find((e) => e.type === "meta")).toMatchObject({ providerId: "lm", model: "qwen-test", fallback: false });
+    expect((await store.listMessages(c.id))[1]).toMatchObject({ content: "Hello from the stub.", status: "complete", provider_id: "lm" });
+    expect((await store.listAudit(10)).map((a) => a.detail.purpose).sort()).toEqual(["provider:discover", "provider:generate"]);
+  });
+});

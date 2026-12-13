@@ -1,0 +1,26 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# legacy Python prototype environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# secrets and local data: never commit
+.env
+.env.*
+!.env.example
+*.fortress
+*.sqlite3
+*.db
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

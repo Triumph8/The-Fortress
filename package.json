@@ -1,0 +1,35 @@
+{
+  "name": "the-fortress",
+  "version": "0.3.0",
+  "private": true,
+  "description": "The Fortress: an offline-first personal intelligence platform. Browser prototype + (later) native iOS app.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @fortress/web",
+    "build": "npm run build -w @fortress/web",
+    "preview": "npm run preview -w @fortress/web",
+    "typecheck": "node scripts/typecheck.mjs",
+    "lint": "node scripts/check-architecture.mjs",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

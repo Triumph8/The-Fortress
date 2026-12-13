@@ -1,0 +1,787 @@
+[
+  {
+    "name": "valid bundle parses; provider configs are forced to disabled",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": true,
+      "counts": {
+        "conversations": 1,
+        "messages": 2,
+        "memories": 0,
+        "provider_configs": 1,
+        "settings": 1
+      },
+      "providerConfigsEnabled": [
+        false
+      ]
+    }
+  },
+  {
+    "name": "wrong format",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "zip",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {}
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-manifest",
+        "file": "manifest.json"
+      }
+    }
+  },
+  {
+    "name": "newer format version",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {}
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "unsupported-version",
+        "file": "manifest.json"
+      }
+    }
+  },
+  {
+    "name": "missing manifest",
+    "input": {
+      "files": {
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-manifest",
+        "file": "manifest.json"
+      }
+    }
+  },
+  {
+    "name": "invalid row is reported with file and line",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "robot",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-row",
+        "file": "data/messages.jsonl",
+        "line": 2
+      }
+    }
+  },
+  {
+    "name": "unknown field rejected",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z",
+            "secret": "x"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-row",
+        "file": "data/conversations.jsonl",
+        "line": 1
+      }
+    }
+  },
+  {
+    "name": "integer id rejected (v0.2 style)",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": 7,
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-row",
+        "file": "data/conversations.jsonl",
+        "line": 1
+      }
+    }
+  },
+  {
+    "name": "message pointing to unknown conversation",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "data/messages.jsonl",
+        "line": 1
+      }
+    }
+  },
+  {
+    "name": "unparseable line",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": "{not json"
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-json",
+        "file": "data/settings.jsonl",
+        "line": 1
+      }
+    }
+  },
+  {
+    "name": "missing data files are treated as empty",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {}
+        }
+      }
+    },
+    "expected": {
+      "ok": true,
+      "counts": {
+        "conversations": 0,
+        "messages": 0,
+        "memories": 0,
+        "provider_configs": 0,
+        "settings": 0
+      },
+      "providerConfigsEnabled": []
+    }
+  },
+  {
+    "name": "memory citing an unknown message",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [
+          {
+            "id": "0193c0de-4444-7aaa-8bbb-000000000001",
+            "content": "Likes tea",
+            "category": "",
+            "origin": "inferred",
+            "review_status": "pending",
+            "status": "active",
+            "confidence": null,
+            "source_message_id": "0193c0de-2222-7aaa-8bbb-00000000ffff",
+            "source_document_id": null,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z",
+            "reviewed_at": null
+          }
+        ],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "data/memories.jsonl",
+        "line": 1
+      }
+    }
+  }
+]
