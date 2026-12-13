@@ -43,7 +43,7 @@ describe("Command (acceptance 10, 11, 16)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     gate.release();
     expect(await screen.findByText("Stopped early")).toBeTruthy();
-    expect(screen.getByText(/Stopped. The reply so far was kept./)).toBeTruthy();
+    expect(await screen.findByText(/Stopped. The reply so far was kept./)).toBeTruthy(); // may land in a later render than the status tag
     const [c] = await store.listConversations();
     expect((await store.listMessages(c!.id))[1]).toMatchObject({ content: "Test ", status: "partial" });
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();

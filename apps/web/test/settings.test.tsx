@@ -83,7 +83,7 @@ describe("Settings (acceptance 17, 12, 13)", () => {
 
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], "good.fortress")] } });
     const preview = await screen.findByLabelText("Import preview");
-    expect(preview.textContent).toContain("1 conversations");
+    expect(preview.textContent).toContain("1 conversation,");
     fireEvent.click(within(preview).getByRole("button", { name: "Import" }));
     expect(await screen.findByText(/conversations 1 new/)).toBeTruthy();
     expect((await store.listConversations()).map((x) => x.id)).toEqual([c.id]);

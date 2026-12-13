@@ -24,6 +24,8 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   * export everything to a `.fortress` file (a zip of JSON lines)
   * import it back with a preview, choosing to skip or replace existing items
   * delete everything
+  * **coming from v0.1 or v0.2?** Import the old app's JSON export in the same place. It shows what
+    converts and what doesn't, and importing it twice adds nothing ([spec](contracts/legacy-import-spec.md)).
 * **Prompt assembly:** a fixed token budget. It keeps the persona and its rules
   (including "does not claim to be conscious"), then memories, then library passages,
   then as much recent history as fits, and tells you what was left out.
@@ -88,7 +90,7 @@ select them. `node scripts/make-samples.ts` rebuilds them.
 ## Develop
 
 ```
-npm run check     # architecture lint, typecheck, 260 tests, build
+npm run check     # architecture lint, typecheck, 270 tests, build
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and
@@ -98,4 +100,4 @@ See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and
 
 Versions 0.1–0.2 were a Python/FastAPI app for Windows. It is frozen under
 [legacy/python-prototype](legacy/python-prototype/README.md) (tag `v0.2.0-python`) as
-a reference, and its tests still run in CI.
+a reference, and its tests still run in CI. Its data imports into the new app (see *Your data*).

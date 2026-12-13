@@ -544,3 +544,5 @@ button.link:hover { text-decoration: underline; }
   .facts dt { margin-top: 6px; }
   .nav a { padding: 6px 2px; font-size: 9.5px; }
 }
+.report { margin: 0 0 12px; padding-left: 20px; font-size: 13px; color: var(--text); }
+.report li { margin-bottom: 4px; }

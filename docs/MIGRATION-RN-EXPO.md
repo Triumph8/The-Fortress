@@ -212,17 +212,17 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
   `write-local`, `destructive`, `external-communication`, `purchase`, `system-sensitive`.
   Grants per agent; destructive and external actions always ask; calls are audited; tool
   results enter prompts as untrusted quoted material.
-* **REA** (specialist reverse-engineering and application-investigation agent) runs on a
-  computer as an MCP server reachable over the LAN, used for development investigations.
-  **Open question:** which REA tool this is (repository, transport, how it is launched), so its
-  tools can be classified.
+* **REA** is "Reverse Engineer Anything" ([morluto/rea](https://github.com/morluto/rea), MIT,
+  npm `rea-agents`): an MCP server and CLI that drives Ghidra, JADX, Hopper and IDA on a
+  desktop. It runs on the owner's computer (`rea mcp --http`, loopback by default, no auth),
+  never on the phone. Tool classification and limits: [decisions.md D16](decisions.md).
 
 ## 10. Database and memory preservation plan
 
 * One SQL schema (`contracts/sqlite/migrations`) for both storage adapters. Existing
   migrations are never edited; new tables come as `0002_…`. `SqliteStore` (all SQL) is shared.
 * Moving data: browser → `.fortress` export → iPhone import (already round-trip tested).
-  Python v0.2.0 → converter from its JSON export → `.fortress` (M1).
+  Python v0.2.0 → its JSON export imports directly in Settings ([legacy-import-spec](../contracts/legacy-import-spec.md), done in M1).
 * Memory stays separate from reference knowledge (separate tables, separate retrieval; this
   branch). Memory gains a `scope` (working, long-term, project, preference, agent).
 * Personality is data (versioned rows), independent of the model provider (this branch).
@@ -237,10 +237,10 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 |---|---|---|
 | **M0** (now) | this assessment; personality + knowledge foundation in shared packages and the web harness | review |
 | **M1** | GitHub repo (D4), push and merge branches, CI live; v0.2.0 data converter | create repo or approve gh install |
-| **M2** | `apps/mobile` Expo skeleton: shell, Command, Settings on `storage-native`; first cloud build; first sideload | Expo account (free); Apple ID; iPhone model and iOS version |
+| **M2** | `apps/mobile` Expo skeleton: shell, Command, Settings on `storage-native`; first cloud build; first sideload | Expo account (free); Apple ID; iOS version (device: iPhone 15 Pro) |
 | **M3** | Apple Foundation Models module (availability, streaming, structured output) | eligible iPhone to test |
 | **M4** | Mobile parity: personality, knowledge library, import (PDFKit, Vision OCR), embeddings, memory screens | — |
-| **M5** | Agents: Fortress orchestrator, tool registry, permissions, MCP client, REA | REA details |
+| **M5** | Agents: Fortress orchestrator, tool registry, permissions, MCP client, REA (D16) | — |
 | **M6** | MLX Swift models; Dashboard (D9); progression (D10, once specified) | spec for D10 |
 
 ## 12. Updated acceptance tests (migration)
@@ -259,7 +259,7 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 | T10 | The architecture lint covers the new packages (network APIs only in egress packages) |
 | T11 | Provisioning expiry is documented and the refresh procedure works |
 
-## 13. Phased migration proposal (awaiting approval)
+## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
 1. **M1: repository safety.** Remote on GitHub, branches pushed, CI green, merged to `main`.
 2. **M2a: shared-package readiness.** Rename `providers-web` → `providers`; split `egress`

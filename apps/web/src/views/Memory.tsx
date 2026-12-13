@@ -77,8 +77,11 @@ export function MemoryView() {
               <li key={m.id} className="mem">
                 <span className="content">{m.content}</span>
                 <span className="meta"><span className="tag amber">{MEMORY_LABEL[m.origin]}</span>{m.confidence !== null && <span>confidence {Math.round(m.confidence * 100)}%</span>}</span>
+                {m.origin === "unverified" && <span className="hint">Its source is unknown, so it is used only once you state it as true.</span>}
                 <span className="row-actions">
-                  <button className="btn small" type="button" onClick={() => void act(() => runtime.memories.confirm(m.id))}>Confirm</button>
+                  {m.origin === "unverified"
+                    ? <button className="btn small" type="button" onClick={() => void act(() => runtime.memories.edit(m.id, m.content), "Saved as stated by you.")}>It is true: use it</button>
+                    : <button className="btn small" type="button" onClick={() => void act(() => runtime.memories.confirm(m.id))}>Confirm</button>}
                   <button className="btn small ghost" type="button" onClick={() => void act(() => runtime.memories.reject(m.id))}>Reject</button>
                 </span>
               </li>

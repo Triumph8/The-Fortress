@@ -3,7 +3,8 @@
    one with an in-memory database and a scripted fetch. */
 
 import {
-  APP_VERSION, type AuditEvent, buildBundle, type BundleData, type Clock, ConversationService, createUuidV7,
+  APP_VERSION, type AuditEvent, buildBundle, type BundleData, type Clock, ConversationService, convertLegacyExport, createUuidV7,
+  type ImportCounts, isLegacyExport, LegacyImportError, type LegacyNote,
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, isoFromMs,
   KnowledgeService, MemoryService, type MergeStrategy, parseBundle, type ParseResult, PersonalityService, type ProviderConfig,
   type ProviderStatus, withDefaults,
@@ -142,6 +143,36 @@ export class Runtime {
   async readBundle(bytes: Uint8Array): Promise<ParseResult> {
     const files = unzipBundle(bytes);
     return parseBundle(files, await this.store.knownIds());
+  }
+
+  /* A Fortress v0.1/v0.2 JSON export, converted and validated like a bundle. Returns null when the
+     bytes are not such an export, so the caller can try them as a bundle instead. */
+  async readLegacyExport(bytes: Uint8Array): Promise<{ parsed: ParseResult; notes: LegacyNote[]; report: string[]; appVersion: string } | null> {
+    if (bytes[0] !== 0x7b && !(bytes[0] === 0xef && bytes[3] === 0x7b)) return null; // "{" (optionally after a BOM)
+    let value: unknown;
+    try {
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch {
+      throw new LegacyImportError("This file is not valid JSON, so it cannot be an export from the old Fortress app.");
+    }
+    if (!isLegacyExport(value)) throw new LegacyImportError("This JSON file is not an export from The Fortress v0.1 or v0.2.");
+    const now = this.now();
+    const conv = convertLegacyExport(value, { now });
+    const parsed = parseBundle(buildBundle(conv.data, APP_VERSION, now), await this.store.knownIds());
+    return { parsed, notes: conv.notes, report: conv.report, appVersion: conv.appVersion };
+  }
+
+  /* Imports the converted rows, then the old knowledge notes through the normal library pipeline. */
+  async importLegacy(data: BundleData, notes: LegacyNote[], appVersion: string, strategy: MergeStrategy) {
+    const counts: ImportCounts = await this.importBundle(data, strategy);
+    const outcomes = [];
+    if (notes.length) {
+      const name = `Imported from v${appVersion}`;
+      const col = (await this.store.findCollectionByName(name)) ?? (await this.knowledge.createCollection(name, "Knowledge notes from the old Fortress app."));
+      const enc = new TextEncoder();
+      for (const n of notes) outcomes.push(await this.knowledge.importFile(col.id, { name: n.name, bytes: enc.encode(n.text), mediaType: "text/markdown" }, { origin: n.origin }));
+    }
+    return { counts, notes: outcomes };
   }
 
   async importBundle(data: BundleData, strategy: MergeStrategy) {

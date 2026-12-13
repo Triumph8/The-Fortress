@@ -1,5 +1,5 @@
 import {
-  type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, type MergeStrategy, NETWORK_SETTINGS,
+  type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, LegacyImportError, type LegacyNote, type MergeStrategy, NETWORK_SETTINGS,
   type Settings,
 } from "@fortress/core";
 import { BundleReadError } from "@fortress/storage-web";
@@ -233,7 +233,7 @@ function AddServer({ onDone }: { onDone: () => void }) {
 function Data() {
   const { runtime, changed } = useApp();
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ name: string; data: BundleData } | null>(null);
+  const [pending, setPending] = useState<{ name: string; data: BundleData; legacy?: { notes: LegacyNote[]; report: string[]; appVersion: string } } | null>(null);
   const [strategy, setStrategy] = useState<MergeStrategy>("skip");
   const [result, setResult] = useState<ImportCounts | null>(null);
   const [wiping, setWiping] = useState(false);
@@ -251,21 +251,30 @@ function Data() {
     setMessage(null);
     if (!file) return;
     try {
-      const parsed = await runtime.readBundle(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const legacy = await runtime.readLegacyExport(bytes);
+      const parsed = legacy ? legacy.parsed : await runtime.readBundle(bytes);
       if (!parsed.ok) {
         const where = parsed.error.line ? ` (${parsed.error.file}, line ${parsed.error.line})` : ` (${parsed.error.file})`;
         return setMessage(`This file cannot be imported: ${parsed.error.message}${where}. Nothing was changed.`);
       }
-      setPending({ name: file.name, data: parsed.data });
+      setPending({ name: file.name, data: parsed.data, ...(legacy ? { legacy: { notes: legacy.notes, report: legacy.report, appVersion: legacy.appVersion } } : {}) });
     } catch (e) {
-      setMessage(e instanceof BundleReadError ? e.message : `Could not read the file: ${errorText(e)}`);
+      setMessage(e instanceof BundleReadError || e instanceof LegacyImportError ? e.message : `Could not read the file: ${errorText(e)}`);
     }
   };
 
   const importNow = async () => {
     if (!pending) return;
     try {
-      setResult(await runtime.importBundle(pending.data, strategy));
+      if (pending.legacy) {
+        const r = await runtime.importLegacy(pending.data, pending.legacy.notes, pending.legacy.appVersion, strategy);
+        setResult(r.counts);
+        const indexed = r.notes.filter((o) => o.kind === "imported").length;
+        if (r.notes.length) setMessage(`${indexed} of ${r.notes.length} old knowledge note${r.notes.length === 1 ? "" : "s"} added to the library${indexed < r.notes.length ? " (the rest were duplicates or could not be read; see Library)" : ""}.`);
+      } else {
+        setResult(await runtime.importBundle(pending.data, strategy));
+      }
       setPending(null);
       changed();
     } catch (e) {
@@ -288,19 +297,23 @@ function Data() {
         {runtime.storage.persistent ? "Stored in this browser's private storage for this site." : "Kept in memory only: it is lost when this page closes."}{" "}
         Export makes a <code>.fortress</code> file you can keep, inspect (it is a zip of JSON lines plus your original documents) or import later, including into the future iPhone app.
         Exports never contain the audit log, and provider settings are always imported switched off.
+        An export from the old Fortress app (v0.1 or v0.2, a <code>.json</code> file) can be imported here too.
       </p>
       <div className="row-actions">
         <button className="btn small" type="button" onClick={() => void exportNow()}>Export everything</button>
         <label className="btn small file-btn">
           Import a file…
-          <input type="file" accept=".fortress,.zip,application/zip" aria-label="Import file" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+          <input type="file" accept=".fortress,.zip,application/zip,.json,application/json" aria-label="Import file" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
         <button className="btn small ghost danger" type="button" onClick={() => setWiping(true)}>Delete all data…</button>
       </div>
       {message && <p className="result" role="status">{message}</p>}
       {pending && (
         <div className="sub-form" aria-label="Import preview">
-          <p><strong>{pending.name}</strong> contains {bundleSummary(pending.data)}.</p>
+          <p><strong>{pending.name}</strong>{pending.legacy ? ` is an export from The Fortress v${pending.legacy.appVersion}. It converts to` : " contains"} {bundleSummary(pending.data)}{pending.legacy?.notes.length ? `, plus ${pending.legacy.notes.length} knowledge note${pending.legacy.notes.length === 1 ? "" : "s"} for the library` : ""}.</p>
+          {pending.legacy && pending.legacy.report.length > 0 && (
+            <ul className="report" aria-label="Conversion notes">{pending.legacy.report.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
           <label className="field">
             When an item already exists
             <select value={strategy} onChange={(e) => setStrategy(e.target.value as MergeStrategy)}>
@@ -331,16 +344,18 @@ function Data() {
   );
 }
 
-const LABELS: Record<string, string> = {
-  conversations: "conversations", messages: "messages", memories: "memories", provider_configs: "providers", settings: "settings",
-  personalities: "personalities", personality_versions: "personality versions", collections: "collections", documents: "documents",
-  chunks: "passages", source_notes: "source notes", retrieval_events: "retrieval records", conversation_settings: "conversation options",
+const LABELS: Record<string, [string, string]> = {
+  conversations: ["conversation", "conversations"], messages: ["message", "messages"], memories: ["memory", "memories"],
+  provider_configs: ["provider", "providers"], settings: ["setting", "settings"], personalities: ["personality", "personalities"],
+  personality_versions: ["personality version", "personality versions"], collections: ["collection", "collections"],
+  documents: ["document", "documents"], chunks: ["passage", "passages"], source_notes: ["source note", "source notes"],
+  retrieval_events: ["retrieval record", "retrieval records"], conversation_settings: ["conversation setting", "conversation settings"],
 };
 function bundleSummary(data: BundleData) {
-  const parts = Object.entries(LABELS).map(([k, label]) => [(data[k as keyof BundleData] as unknown[]).length, label] as const).filter(([n]) => n > 0);
+  const parts = Object.entries(LABELS).map(([k, [one, many]]) => [(data[k as keyof BundleData] as unknown[]).length, one, many] as const).filter(([n]) => n > 0);
   const originals = Object.keys(data.originals).length;
-  if (originals) parts.push([originals, "original files"]);
-  return parts.length ? parts.map(([n, l]) => `${n} ${l}`).join(", ") : "no data";
+  if (originals) parts.push([originals, "original file", "original files"]);
+  return parts.length ? parts.map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(", ") : "no data";
 }
 
 /* -------------------------------------------------------------------- audit */

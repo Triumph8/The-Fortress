@@ -1,0 +1,219 @@
+{
+  "app": "The Fortress",
+  "version": "0.2.0",
+  "exported_at": "2026-12-13T11:36:49-05:00",
+  "tables": {
+    "projects": [
+      {
+        "id": 1,
+        "name": "Cabin build",
+        "description": "Off-grid cabin",
+        "status": "active",
+        "created_at": "2026-12-13T16:36:47+00:00",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "id": 2,
+        "name": "Unused project",
+        "description": "",
+        "status": "active",
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "conversations": [
+      {
+        "id": 1,
+        "title": "Cabin supplies — ‘winter’",
+        "project_id": 1,
+        "agent_id": 3,
+        "archived": 0,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "messages": [
+      {
+        "id": 1,
+        "conversation_id": 1,
+        "role": "user",
+        "content": "We need 40 litres of water stored.",
+        "provider": "",
+        "model": "",
+        "created_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "id": 2,
+        "conversation_id": 1,
+        "role": "assistant",
+        "content": "Hello from the **stub**.",
+        "provider": "LM Studio",
+        "model": "stub-model",
+        "created_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "memories": [
+      {
+        "id": 1,
+        "content": "Lives in a cold climate.",
+        "category": "personal",
+        "source_type": "explicit",
+        "status": "active",
+        "confidence": null,
+        "source_message_id": null,
+        "reviewed_at": null,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "id": 2,
+        "content": "Stores 40 litres of water.",
+        "category": "general",
+        "source_type": "inferred",
+        "status": "active",
+        "confidence": 0.8,
+        "source_message_id": 1,
+        "reviewed_at": "2026-12-13T16:36:48+00:00",
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "id": 3,
+        "content": "Prefers metric units.",
+        "category": "general",
+        "source_type": "inferred",
+        "status": "pending_review",
+        "confidence": 0.9,
+        "source_message_id": null,
+        "reviewed_at": null,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "id": 4,
+        "content": "Old address.",
+        "category": "personal",
+        "source_type": "explicit",
+        "status": "archived",
+        "confidence": null,
+        "source_message_id": null,
+        "reviewed_at": "2026-12-13T16:36:48+00:00",
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "knowledge_documents": [
+      {
+        "id": 1,
+        "title": "Water storage",
+        "content": "Rotate stored water every six months.\n\nUse food-grade containers.",
+        "source": "own notes",
+        "doc_type": "note",
+        "tags": "water, prep",
+        "project_id": 1,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "agents": [
+      {
+        "id": 1,
+        "name": "Fortress Core",
+        "description": "General-purpose companion for everyday conversation and thinking.",
+        "system_prompt": "",
+        "provider_id": null,
+        "model": "",
+        "temperature": 0.7,
+        "enabled": 1,
+        "created_at": "2026-12-13T16:36:47+00:00",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "id": 2,
+        "name": "Archivist",
+        "description": "Organises notes and knowledge documents; answers from the library.",
+        "system_prompt": "You help organise and retrieve knowledge. Cite the document titles you rely on.",
+        "provider_id": null,
+        "model": "",
+        "temperature": 0.7,
+        "enabled": 1,
+        "created_at": "2026-12-13T16:36:47+00:00",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "id": 3,
+        "name": "Quartermaster",
+        "description": "Tracks supplies",
+        "system_prompt": "You track supplies and stock levels.",
+        "provider_id": 2,
+        "model": "stub-model",
+        "temperature": 0.3,
+        "enabled": 1,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "ai_providers": [
+      {
+        "id": 1,
+        "name": "LM Studio (local)",
+        "kind": "lmstudio",
+        "base_url": "http://localhost:1234/v1",
+        "api_key_env": "",
+        "default_model": "",
+        "enabled": 0,
+        "created_at": "2026-12-13T16:36:47+00:00",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "id": 2,
+        "name": "LM Studio",
+        "kind": "lmstudio",
+        "base_url": "http://127.0.0.1:60373/v1",
+        "api_key_env": "",
+        "default_model": "stub-model",
+        "enabled": 1,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "id": 3,
+        "name": "Cloud",
+        "kind": "external",
+        "base_url": "https://api.example.com/v1",
+        "api_key_env": "CLOUD_KEY",
+        "default_model": "",
+        "enabled": 0,
+        "created_at": "2026-12-13T16:36:48+00:00",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ],
+    "settings": [
+      {
+        "key": "active_provider_id",
+        "value": "2",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      },
+      {
+        "key": "context_message_limit",
+        "value": "20",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "key": "personality",
+        "value": "\"default\"",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "key": "reduce_motion",
+        "value": "false",
+        "updated_at": "2026-12-13T16:36:47+00:00"
+      },
+      {
+        "key": "user_display_name",
+        "value": "\"Sample\"",
+        "updated_at": "2026-12-13T16:36:48+00:00"
+      }
+    ]
+  }
+}

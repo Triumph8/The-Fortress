@@ -20,7 +20,7 @@ first: add a new entry that supersedes the old one, never edit history.
 
 ## D4. A private GitHub repository
 **Decision:** host the code in a private GitHub repository, created by the owner or by Claude with approval.
-**Status:** **open.** No remote exists yet; the GitHub CLI is not installed. The CI workflow is written and waits for the repository.
+**Status:** approved by the owner on 2026-12-13 ("GitHub hosting is fine for now"). The app itself becomes fully local once it is a sideloaded iPhone app; GitHub holds the code and runs CI and cloud builds. Repository creation and the first push are M1.
 
 ## D5. LM Studio is development infrastructure
 **Decision:** LM Studio (and any OpenAI-compatible server) counts as `local-network`, is never required, and is off by default. It is not part of the iOS product unless requested later.
@@ -49,7 +49,7 @@ first: add a new entry that supersedes the old one, never edit history.
 ## D11. React Native + Expo for the iPhone app (supersedes the SwiftUI parts of D2)
 **Decision (owner, 2026-12-13):** the application is built with React Native and Expo in TypeScript, with Swift native modules for Apple-specific functionality (Foundation Models, documents, embeddings, later MLX).
 **Consequence:** the TypeScript `core` runs on the iPhone; there is one implementation of the business logic, not two. Contracts and conformance vectors stay the source of truth for storage adapters and native module interfaces. React Native renders native views, so the "not a WebView" requirement holds.
-**Status:** accepted. Migration steps: [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md) §13, awaiting approval.
+**Status:** accepted. Migration phases M1–M6 ([MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md) §13) approved by the owner on 2026-12-13. Target device: iPhone 15 Pro (eligible for Apple Intelligence on iOS 26).
 
 ## D12. iOS builds in the cloud (amends D8)
 **Decision:** iOS binaries are compiled on cloud macOS (EAS Build or GitHub Actions macOS runners), never on the Windows laptop. Initial personal testing uses a free Apple ID with AltStore, SideStore or Sideloadly; a paid Apple Developer membership is not a prerequisite. Apps signed with a free Apple ID expire after 7 days and must be refreshed.
@@ -57,14 +57,20 @@ first: add a new entry that supersedes the old one, never edit history.
 
 ## D13. The browser app stays as a development harness
 **Decision:** `apps/web` remains the browser-accessible development environment and shares all packages with `apps/mobile`. It is not the product and is not shipped to the phone.
-**Status:** proposed with the migration assessment.
+**Status:** accepted with the M1–M6 approval (2026-12-13).
 
 ## D14. pdf.js for PDF text in the browser (proposed with v0.4.0)
 **Decision:** use `pdfjs-dist` (Mozilla, Apache-2.0, no dependencies) to extract PDF text in the web app. It is imported only when a PDF is imported and runs in its own worker; it fetches nothing and renders nothing.
 **Why:** PDF is a required format, and writing a reliable PDF parser is not realistic. It is the largest dependency so far (about 37 MB unpacked, about 1.7 MB in the built app, none of it in the initial page load).
-**Status:** in use; awaiting the owner's review. On the iPhone, PDFKit replaces it through a native module.
+**Status:** approved by the owner on 2026-12-13. On the iPhone, PDFKit replaces it through a native module.
 
 ## D15. Semantic search through a local embedding server (proposed with v0.4.0)
 **Decision:** the library's vectors come from an embedding model on an OpenAI-compatible server the user configures (for example LM Studio), chosen in *Library → Semantic search*. Only servers on this device or the local network may be used for library text, even if *Internet* is switched on, and every request goes through the egress gateway and the audit log. Keyword search never depends on it.
 **Why:** no model download, no cloud dependency, and LM Studio remains optional. It is the same path chat already uses.
-**Status:** in use; awaiting the owner's review. On the iPhone, Apple's on-device embeddings are the planned source.
+**Status:** approved by the owner on 2026-12-13. On the iPhone, Apple's on-device embeddings are the planned source.
+
+## D16. REA as a tool, not a component (proposed 2026-12-13)
+**Context:** REA is "Reverse Engineer Anything" ([morluto/rea](https://github.com/morluto/rea), MIT, npm `rea-agents`). The owner allows downloading it and giving the Fortress its capabilities "within reason".
+**Decision:** the Fortress uses REA as an MCP tool server running on the owner's computer; it does not copy REA's code into the app. REA is a Node.js CLI driving desktop tools (Ghidra, JADX, Hopper, IDA), so it cannot run on an iPhone. The Fortress orchestrator (M5) calls it over MCP Streamable HTTP (`rea mcp --http`), which REA binds to the computer itself by default. Every REA tool gets a risk class: inspection tools are `read`; tools that run or debug programs (process capture, gdb, rizin), drive an Android device, or write files are `system-sensitive` or `destructive` and always ask. Analysed content is untrusted quoted material. Only the official repository and npm package are used; REA's own notes warn about look-alike repositories offering zip downloads.
+**Limits:** REA's HTTP mode has no authentication or TLS, so the phone will not connect to it across the network until that is solved (for example an authenticating proxy on the computer). Until then REA is reachable from the web harness on the same computer only. REA is installed only at M5, with `npx rea-agents setup`, which previews its changes before writing anything.
+**Status:** proposed with M5; nothing installed yet.

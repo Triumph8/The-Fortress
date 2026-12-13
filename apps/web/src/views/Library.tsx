@@ -164,11 +164,14 @@ function CollectionDetail({ collection, onOpen, reload }: { collection: Collecti
 
   useEffect(() => {
     void runtime.store.listDocuments(collection.id).then(setDocs);
+  }, [runtime, collection.id, version]);
+  useEffect(() => {
+    // only when switching collection: a data change elsewhere must not cancel what the user is doing here
     setEditing(null);
     setConfirmDelete(false);
     setError(null);
-  }, [runtime, collection.id, version]);
-  useEffect(() => setRows([]), [collection.id]);
+    setRows([]);
+  }, [collection.id]);
 
   const importFiles = async (files: File[]) => {
     const list: ImportRow[] = files.map((f) => ({ name: f.name, state: "waiting" }));
