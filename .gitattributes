@@ -1,0 +1,6 @@
+# Library samples and fixtures are exact bytes: never convert line endings.
+*.pdf binary
+*.docx binary
+*.epub binary
+*.png binary
+*.doc binary
