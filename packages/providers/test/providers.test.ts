@@ -1,10 +1,10 @@
 import { DEFAULT_PERSONA, ConversationService, createUuidV7, type GenerateEvent, type ProviderConfig } from "@fortress/core";
-import { createEgress } from "@fortress/egress-web";
+import { createEgress } from "@fortress/egress";
 import { migrate, SqliteStore } from "@fortress/storage-web";
 import { openMemoryDriver } from "@fortress/storage-web/memory";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { startStub } from "../../egress-web/test/stub-server.ts";
+import { startStub } from "../../egress/test/stub-server.ts";
 import { buildProvider, embeddingAccess, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
 
 const never = { aborted: false, addEventListener() {}, removeEventListener() {} };
@@ -49,7 +49,7 @@ describe("mock provider (provider-spec §4)", () => {
 });
 
 const egressWith = (settings: Record<string, unknown>) =>
-  createEgress({ fetch, settings: async () => settings, audit: async () => {} });
+  createEgress({ transport: fetch, settings: async () => settings, audit: async () => {} });
 
 describe("openai-compatible provider", () => {
 
@@ -99,7 +99,7 @@ describe("openai-compatible provider", () => {
     await store.upsertProviderConfig(config(stub.endpoint));
     let t = Date.parse("2026-12-13T10:00:00.000Z");
     const clock = { nowMs: () => (t += 1) };
-    const egress = createEgress({ fetch, settings: () => store.getSettings(), audit: async (detail) => store.appendAudit({ id: crypto.randomUUID(), at: "2026-12-13T10:00:00.000Z", kind: "egress", detail }) });
+    const egress = createEgress({ transport: fetch, settings: () => store.getSettings(), audit: async (detail) => store.appendAudit({ id: crypto.randomUUID(), at: "2026-12-13T10:00:00.000Z", kind: "egress", detail }) });
     const svc = new ConversationService({
       store, clock, ids: createUuidV7(clock.nowMs, (n) => new Uint8Array(randomBytes(n))), persona: DEFAULT_PERSONA,
       providers: async () => (await store.listProviderConfigs()).map((c) => ({ config: c, provider: buildProvider(c, { egress })! })),

@@ -1,4 +1,4 @@
-import { createEgress } from "@fortress/egress-web";
+import { createEgress } from "@fortress/egress";
 import { createUuidV7 } from "@fortress/core";
 import { migrate, SqliteStore } from "@fortress/storage-web";
 import { openMemoryDriver } from "@fortress/storage-web/memory";
@@ -25,7 +25,7 @@ export async function mountApp(opts: { fetch?: typeof fetch; hash?: string; seed
   };
   const pause = () => (holding ? new Promise<void>((r) => (release = r)) : Promise.resolve());
   const runtime = new Runtime(store, clock, ids, { persistent: true }, {
-    egress: (audit) => createEgress({ fetch: fetchSpy, settings: () => store.getSettings(), audit }),
+    egress: (audit) => createEgress({ transport: fetchSpy, settings: () => store.getSettings(), audit }),
     pause,
   });
   await runtime.init();

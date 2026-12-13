@@ -1,5 +1,6 @@
-/* The single gateway for network traffic. Implemented by egress-web (and, later,
-   FortressEgress on iOS). Nothing else in the app may reach the network. */
+/* The single gateway for network traffic. Implemented once, in packages/egress, and given each
+   platform's transport by egress-web (browser) or egress-native (iPhone, M2c). Nothing else in the
+   app may reach the network. */
 
 import type { CancelSignal, Locality } from "./provider.ts";
 

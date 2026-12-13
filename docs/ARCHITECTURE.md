@@ -71,8 +71,10 @@ fortress/
 ├─ packages/                      # TypeScript (browser prototype)
 │  ├─ core/                       # pure domain logic: no DOM, no fetch, no storage
 │  ├─ storage-web/                # SQLite (sqlite-wasm + OPFS) adapters + migration runner
-│  ├─ providers-web/              # provider implementations for the browser
-│  └─ egress-web/                 # the ONLY package allowed to touch the network
+│  ├─ providers/                  # provider implementations, shared by browser and iPhone (M2a rename)
+│  ├─ ingest/                     # text extraction for the library, shared
+│  ├─ egress/                     # the network gateway: policy, audit, streaming; names no network API
+│  └─ egress-web/                 # wires the browser's fetch into egress: the ONLY network code
 ├─ apps/
 │  ├─ web/                        # React UI (Vite). Depends on the packages above.
 │  └─ ios/                        # SwiftUI app + Swift packages (written later, compiled on macOS)
@@ -87,16 +89,21 @@ fortress/
 ### 2.2 Dependency rules (enforced by lint and tests, not just convention)
 
 ```
-apps/web ──▶ core, storage-web, providers-web, egress-web
-providers-web ──▶ core (interfaces), egress-web
-storage-web ──▶ core (interfaces)
+apps/web    ──▶ core, storage-web, egress, egress-web, providers, ingest
+apps/mobile ──▶ core, storage-native, egress, egress-native, providers, ingest   (M2b–M2c)
+egress-web, egress-native ──▶ core, egress
+providers, ingest, egress, storage-web, storage-native ──▶ core (interfaces)
 core ──▶ (nothing: no I/O of any kind)
 ```
 
 * `core` is pure. It defines interfaces (`Repository`, `ModelProvider`, `Egress`,
   `Clock`, `IdGenerator`) and receives implementations. This is what makes it
   testable and what the Swift mirror copies.
-* Only `egress-web` may call `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`.
+* Only the platform wiring (`egress-web`, later `egress-native`) may name `fetch`, `XMLHttpRequest`,
+  `WebSocket` or `EventSource`. The policy check, audit, timeouts and stream parsing live once, in
+  `egress`, which receives the platform's transport. Shared packages (`core`, `egress`,
+  `providers`, `ingest`) may not use the DOM library or import React, React Native, Expo or Node,
+  and every package must have a dependency rule in `scripts/check-architecture.mjs`.
   An ESLint `no-restricted-globals` rule fails the build elsewhere. The Swift side
   applies the same rule: only `FortressEgress` imports `URLSession`.
 
@@ -479,7 +486,7 @@ Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everythi
 | # | Acceptance test | Verified by |
 |---|---|---|
 | 1 | `npm ci`, typecheck, test and build pass | `npm ci && npm run check && npm run build`; CI workflow |
-| 2 | Network APIs outside `egress-web` fail the lint | `scripts/test/architecture.test.ts` |
+| 2 | Network APIs outside the platform wiring (`egress-web`, `egress-native`) fail the lint | `scripts/test/architecture.test.ts` |
 | 3 | `core` has no DOM, storage or network imports | core's tsconfig (`lib: ES2022`, `types: []`) + architecture test |
 | 4 | Migration 0001 is idempotent | `packages/storage-web/test/store.test.ts` |
 | 5 | All conformance vectors pass | `packages/core/test/conformance.test.ts` (76 vectors, plus a bundle round-trip) |

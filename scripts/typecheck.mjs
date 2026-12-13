@@ -2,7 +2,7 @@
 /* Type-check every project with its own settings (core: no DOM, no Node). */
 import { spawnSync } from "node:child_process";
 
-const projects = ["packages/core", "packages/storage-web", "packages/egress-web", "packages/providers-web", "packages/ingest", "apps/web", "tsconfig.tests.json"];
+const projects = ["packages/core", "packages/storage-web", "packages/egress", "packages/egress-web", "packages/providers", "packages/ingest", "apps/web", "tsconfig.tests.json"];
 let failed = false;
 for (const p of projects) {
   const r = spawnSync("npx", ["tsc", "-p", p], { stdio: "inherit", shell: process.platform === "win32" });

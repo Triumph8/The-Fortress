@@ -60,9 +60,10 @@ Facts about Expo, EAS and Apple signing are from knowledge as of mid-2026 and ar
  │    ▼                                                  │     │   no phone, runs anywhere    │
  │ packages/core            ◀────── SHARED, unchanged ───┼─────┼──▶ packages/core            │
  │ packages/ingest (new)    ◀────── SHARED (portable) ───┼─────┼──▶ packages/ingest          │
- │ packages/providers-web   ◀── SHARED (already DOM-free)┼─────┼──▶ (rename: providers)      │
+ │ packages/providers       ◀── SHARED (renamed in M2a) ─┼─────┼──▶ packages/providers       │
  │ storage-native (new)  expo-sqlite → same SQL schema   │     │ storage-web  sqlite-wasm/OPFS│
- │ egress-native  (new)  RN fetch, same policy + audit   │     │ egress-web                   │
+ │ packages/egress          ◀── SHARED policy + audit ───┼─────┼──▶ packages/egress          │
+ │ egress-native  (new)  RN fetch into egress            │     │ egress-web  browser fetch    │
  │    │                                                  │     └──────────────────────────────┘
  │    ▼ Expo Modules API (TypeScript interface ⇄ Swift)  │
  │ modules/fortress-foundation-models  Apple FM: availability, generate, stream,         │
@@ -90,13 +91,13 @@ The "genuine native app, not a WebView" requirement is met: React Native renders
 |---|---|---|---|
 | `contracts/` (schema, specs, vectors) | used by core + storage-web | **Reusable without modification** | stays the source of truth for both apps |
 | `packages/core` (policy, selection, memory rules, prompt, bundle, conversation service, settings, UUIDv7) | pure TS, no deps | **Reusable without modification** | imported by apps/mobile directly. Needs `crypto.getRandomValues` (provide via `expo-crypto`) |
-| `packages/providers-web` (mock, openai-compatible) | DOM-free, uses `Egress` | **Reusable without modification** | rename to `providers` later (cosmetic) |
+| `packages/providers-web` (mock, openai-compatible) | DOM-free, uses `Egress` | **Reusable without modification** | renamed to `providers` (M2a, done) |
 | Conversation functionality (threads, streaming, Stop, partial save) | core + React DOM view | logic **reusable**; view **replaceable with RN equivalent** | port `Command.tsx` to RN components; streaming events unchanged |
 | Markdown renderer (`markdown.tsx`) | React DOM elements | **Reusable with modifications** | parser is reusable; emit RN `<Text>` nodes instead of DOM tags |
 | Settings (network switches, providers, data, audit) | React DOM | **Replaceable with RN equivalent** | same runtime calls; RN `Switch`, lists, share sheet for export |
 | Visual identity (ice-crystal palette, spires, faceted panels) | CSS + one generated SVG | **Reusable with modifications** | port design tokens to a TS theme; clip-path facets → SVG (`react-native-svg`) |
 | `storage-web` (sqlite-wasm, OPFS worker) | browser | **Replaceable with Expo equivalent** | new `storage-native` on `expo-sqlite` implementing the same `SqlDriver`; `SqliteStore` (all SQL) reused unchanged |
-| `egress-web` | browser `fetch` | **Reusable with modifications** | core logic is platform-neutral; RN also has `fetch` but streaming bodies need `expo/fetch` *(verify)*; extend the lint to the new package |
+| `egress-web` | browser `fetch` | **Reusable with modifications** | core logic is platform-neutral; RN also has `fetch` but streaming bodies need `expo/fetch` *(verify)*; extend the lint to the new package. **M2a:** logic split into `packages/egress`; lint extended |
 | Bundle zip (`fflate`) | storage-web | **Reusable without modification** | pure JS, works in RN; files go through `expo-file-system` + share sheet |
 | Memory system (stated/inferred/imported, review queue) | core rules + schema; no screen yet | **Reusable without modification** | screens added in both apps |
 | Knowledge system | legacy notes only; v0.3 none | **Requires architectural design** → done in this branch (§10, `packages/ingest`) | PDF/OCR **require native Swift** on iPhone (PDFKit, Vision) |
@@ -264,6 +265,10 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 1. **M1: repository safety.** Remote on GitHub, branches pushed, CI green, merged to `main`.
 2. **M2a: shared-package readiness.** Rename `providers-web` → `providers`; split `egress`
    core logic from the browser `fetch` wiring; extend the lint. Tests prove no behaviour change.
+   **Done (2026-12-13):** `packages/egress` holds the gateway and receives a transport;
+   `egress-web` is the browser wiring only; the lint now requires a rule for every package and keeps
+   shared packages platform-neutral. Open for M2c: whether Hermes provides `TextDecoder` and a
+   streaming `fetch` body, or `egress-native` must pass `expo/fetch` and a decoder.
 3. **M2b: `storage-native`.** expo-sqlite `SqlDriver`; run the shared storage tests against it
    (in a Jest environment with expo-sqlite's test shim, or on device).
 4. **M2c: `apps/mobile` skeleton.** Expo app in its own workspace (no root install impact

@@ -11,7 +11,7 @@ import {
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
 import { createExtractor, type PdfReader } from "@fortress/ingest";
-import { buildProvider, embeddingAccess } from "@fortress/providers-web";
+import { buildProvider, embeddingAccess } from "@fortress/providers";
 import { migrate, openWorkerDriver, type SqlDriver, SqliteStore, unzipBundle, zipBundle } from "@fortress/storage-web";
 
 export interface ProviderView {

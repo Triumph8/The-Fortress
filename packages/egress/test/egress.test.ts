@@ -7,7 +7,7 @@ import { startStub } from "./stub-server.ts";
 function setup(settings: Settings = {}, fetchImpl: typeof fetch = fetch) {
   const audit: Record<string, unknown>[] = [];
   const spy = vi.fn(fetchImpl);
-  const egress = createEgress({ fetch: spy, settings: async () => settings, audit: async (d) => void audit.push(d) });
+  const egress = createEgress({ transport: spy, settings: async () => settings, audit: async (d) => void audit.push(d) });
   return { egress, audit, spy };
 }
 

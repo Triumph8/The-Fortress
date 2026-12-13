@@ -21,7 +21,7 @@ npm run build      # production build of the web app
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | `tsc` on each package with its own settings (core has no DOM or Node types) and on the tests |
-| `npm run lint` | `scripts/check-architecture.mjs`: network APIs only in `egress-web`, package dependency direction, core purity |
+| `npm run lint` | `scripts/check-architecture.mjs`: network APIs only in the platform wiring, package dependency direction, every package has a rule, shared packages platform-neutral, core purity |
 | `npm test` | Vitest: packages in Node (real SQLite via WebAssembly, real HTTP stub server), the web app in jsdom |
 
 ## Layout
@@ -30,8 +30,9 @@ npm run build      # production build of the web app
 contracts/        language-neutral source of truth: SQL schema, JSON Schemas, specs, conformance vectors
 packages/core     domain logic: pure TypeScript, no DOM, no network, no storage, no dependencies
 packages/storage-web    SQLite (wasm) in a Web Worker on OPFS; FortressStore; bundle zip
-packages/egress-web     the only code allowed to use the network; policy check + audit
-packages/providers-web  test provider, OpenAI-compatible provider and embeddings
+packages/egress         the network gateway (policy check, audit, timeouts, streaming); given a transport
+packages/egress-web     the browser's fetch wired into egress: the only code allowed to name the network
+packages/providers      test provider, OpenAI-compatible provider and embeddings (shared with the iPhone app)
 packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EPUB; PDF via an injected reader)
 apps/web          React UI (Command, Library, Memory, Personality, Settings)
 samples/          the small demonstration library (rebuilt by scripts/make-samples.ts)
@@ -44,8 +45,12 @@ docs/             architecture, decisions, platform limitations
 * **Contracts first.** A behaviour shared with the future Swift app is specified in
   `contracts/` and covered by a conformance vector before it is implemented. Vectors are
   worked out by hand, not generated from the implementation.
-* **Network.** Only `packages/egress-web` may use `fetch`, `XMLHttpRequest`, `WebSocket`
-  or `EventSource`. Everything else receives an `Egress`. The lint fails otherwise.
+* **Network.** Only the platform wiring (`packages/egress-web`, later `egress-native`) may use
+  `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`. Everything else receives an `Egress`.
+  The lint fails otherwise.
+* **Shared means platform-neutral.** `core`, `egress`, `providers` and `ingest` run unchanged in
+  the browser and on the iPhone: no DOM library, no React, React Native, Expo or Node imports.
+  A new package needs a dependency rule in `scripts/check-architecture.mjs` before the lint passes.
 * **No silent fallback.** Never add code that tries a less local provider when a more
   local one fails. Selection lives only in `core/src/policy.ts`.
 * **Data.** Schema changes are new numbered migrations in `contracts/sqlite/migrations/`,

@@ -1,6 +1,7 @@
-/* The only module in the web app allowed to use the network (enforced by
-   scripts/check-architecture.mjs). Every request is classified from its own URL,
-   checked against the user's network switches, and written to the audit log. */
+/* The network gateway shared by every platform. Every request is classified from its own URL,
+   checked against the user's network switches, and written to the audit log, and only then handed
+   to the platform's transport. This module never names a network API itself (enforced by
+   scripts/check-architecture.mjs): egress-web passes the browser's fetch, egress-native the phone's. */
 
 import {
   checkPolicy, classifyEndpoint, type CancelSignal, type Egress, type EgressFailure, type EgressRequest,
@@ -8,8 +9,28 @@ import {
 } from "@fortress/core";
 import { SseParser } from "./sse.ts";
 
+/* The subset of fetch the gateway uses. The browser's and React Native's fetch both satisfy it. */
+export interface TransportInit {
+  method: "GET" | "POST";
+  headers: Record<string, string>;
+  body?: string;
+  signal: AbortSignal;
+  credentials: "omit";
+  redirect: "error"; // a redirect could lead somewhere less local than what was approved
+  referrerPolicy: "no-referrer";
+  cache: "no-store";
+}
+export interface TransportResponse {
+  ok: boolean;
+  status: number;
+  text(): Promise<string>;
+  json(): Promise<unknown>;
+  body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null;
+}
+export type Transport = (url: string, init: TransportInit) => Promise<TransportResponse>;
+
 export interface EgressDeps {
-  fetch: typeof globalThis.fetch;
+  transport: Transport;
   /* Read fresh for every request, so a switch turned off applies immediately. */
   settings: () => Promise<Settings>;
   audit: (detail: Record<string, unknown>) => Promise<void>;
@@ -28,7 +49,7 @@ const redact = (url: string) => {
 };
 
 export function createEgress(deps: EgressDeps): Egress {
-  async function open(req: EgressRequest, accept: string): Promise<{ ok: true; response: Response; locality: Locality; done: () => void } | EgressFailure> {
+  async function open(req: EgressRequest, accept: string): Promise<{ ok: true; response: TransportResponse; locality: Locality; done: () => void } | EgressFailure> {
     const locality = classifyEndpoint(req.url);
     const base = { url: redact(req.url), method: req.method, purpose: req.purpose, locality };
     const fail = async (code: EgressFailure["code"], message: string, status?: number): Promise<EgressFailure> => {
@@ -53,15 +74,15 @@ export function createEgress(deps: EgressDeps): Egress {
       req.signal?.removeEventListener("abort", onAbort);
     };
 
-    let response: Response;
+    let response: TransportResponse;
     try {
-      response = await deps.fetch(req.url, {
+      response = await deps.transport(req.url, {
         method: req.method,
         headers: { accept, ...(req.body !== undefined ? { "content-type": "application/json" } : {}) },
         ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
         signal: controller.signal,
         credentials: "omit",
-        redirect: "error", // a redirect could lead somewhere less local than what was approved
+        redirect: "error",
         referrerPolicy: "no-referrer",
         cache: "no-store",
       });
@@ -111,7 +132,7 @@ export function createEgress(deps: EgressDeps): Egress {
           while (true) {
             const { value, done } = await reader.read();
             if (done) break;
-            yield* parser.push(decoder.decode(value, { stream: true }));
+            if (value) yield* parser.push(decoder.decode(value, { stream: true }));
           }
           yield* parser.push(decoder.decode());
           yield* parser.end();
@@ -128,8 +149,3 @@ export function createEgress(deps: EgressDeps): Egress {
 }
 
 export type { CancelSignal };
-
-/* The browser's own fetch, wired here so that no other module ever names it. */
-export function createBrowserEgress(deps: Omit<EgressDeps, "fetch">): Egress {
-  return createEgress({ ...deps, fetch: (input, init) => globalThis.fetch(input, init) });
-}

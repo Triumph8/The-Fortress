@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /* Architecture rules that the type system cannot express (docs/ARCHITECTURE.md §4):
-   1. Only packages/egress-web may use network APIs.
-   2. Packages depend only in the allowed direction (core depends on nothing).
+   1. Only the platform network wiring (packages/egress-web, later packages/egress-native) may use
+      network APIs. The shared gateway, packages/egress, receives its transport and names none.
+   2. Packages depend only in the allowed direction (core depends on nothing), and every package
+      and app has an entry in ALLOWED: a new one cannot slip in unchecked.
    3. core imports only its own files and contracts/, and has no npm dependencies.
+   4. Shared packages (used by both the browser and the iPhone app) stay platform-neutral: no DOM
+      library in their tsconfig, and no React, React Native, Expo, Node or browser-only imports.
    Runs on source files (src/), not tests. Exit code 1 on any violation. */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -10,17 +14,26 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|RTCPeerConnection|WebTransport)\b/;
-const NETWORK_OWNER = "packages/egress-web/src/";
+const NETWORK_OWNERS = ["packages/egress-web/src/", "packages/egress-native/src/"];
 
-/* Which workspace packages each package may import. */
+/* Which workspace packages each package may import. Platform packages end in -web or -native;
+   only the app for that platform may use them. */
 const ALLOWED = {
   core: [],
-  "storage-web": ["core"],
-  "egress-web": ["core"],
-  "providers-web": ["core"],
+  egress: ["core"],
+  providers: ["core"],
   ingest: ["core"],
-  web: ["core", "storage-web", "egress-web", "providers-web", "ingest"],
+  "storage-web": ["core"],
+  "egress-web": ["core", "egress"],
+  "storage-native": ["core"],
+  "egress-native": ["core", "egress"],
+  web: ["core", "storage-web", "egress", "egress-web", "providers", "ingest"],
+  mobile: ["core", "storage-native", "egress", "egress-native", "providers", "ingest"],
 };
+
+/* Shared by both platforms: these must run unchanged in the browser and in React Native. */
+const SHARED = ["core", "egress", "providers", "ingest"];
+const PLATFORM_IMPORT = /^(react|react-dom|react-native|expo|expo-[\w-]+|@expo\/.*|node:.*|@sqlite\.org\/.*|pdfjs-dist)(\/|$)/;
 
 const stripComments = (code) =>
   code.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
@@ -46,17 +59,24 @@ export function check(root) {
     }
   }
   for (const unit of units) {
+    if (!(unit.name in ALLOWED)) problems.push(`${unit.name} has no entry in ALLOWED (scripts/check-architecture.mjs): decide what it may depend on`);
+    if (SHARED.includes(unit.name)) {
+      let lib = [];
+      try { lib = JSON.parse(readFileSync(join(unit.dir, "tsconfig.json"), "utf8")).compilerOptions?.lib ?? []; } catch {}
+      if (lib.some((l) => /^dom/i.test(l))) problems.push(`${unit.name}/tsconfig.json uses the DOM library: shared packages must not depend on the browser`);
+    }
     for (const file of sourceFiles(unit.src)) {
       const rel = relative(root, file).split(sep).join("/");
       const lines = stripComments(readFileSync(file, "utf8")).split("\n");
       lines.forEach((line, i) => {
         const at = `${rel}:${i + 1}`;
         const net = NETWORK.exec(line);
-        if (net && !rel.startsWith(NETWORK_OWNER)) problems.push(`${at} uses ${net[1]}: only ${NETWORK_OWNER} may use the network`);
+        if (net && !NETWORK_OWNERS.some((o) => rel.startsWith(o))) problems.push(`${at} uses ${net[1]}: only ${NETWORK_OWNERS.join(" or ")} may use the network`);
         for (const m of line.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g)) {
           const spec = m[1];
           const ws = /^@fortress\/([\w-]+)/.exec(spec);
           if (ws && !(ALLOWED[unit.name] ?? []).includes(ws[1])) problems.push(`${at} imports @fortress/${ws[1]}, which ${unit.name} may not depend on`);
+          if (SHARED.includes(unit.name) && unit.name !== "core" && PLATFORM_IMPORT.test(spec)) problems.push(`${at} ${unit.name} imports "${spec}": shared packages must stay platform-neutral`);
           if (unit.name === "core" && !spec.startsWith(".")) problems.push(`${at} core imports "${spec}": core may import only its own files and contracts/`);
           if (unit.name === "core" && spec.startsWith(".") && !spec.startsWith("./") && !spec.includes("/contracts/")) {
             problems.push(`${at} core imports "${spec}" from outside core`);
