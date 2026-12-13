@@ -94,7 +94,7 @@ The "genuine native app, not a WebView" requirement is met: React Native renders
 | Conversation functionality (threads, streaming, Stop, partial save) | core + React DOM view | logic **reusable**; view **replaceable with RN equivalent** | port `Command.tsx` to RN components; streaming events unchanged |
 | Markdown renderer (`markdown.tsx`) | React DOM elements | **Reusable with modifications** | parser is reusable; emit RN `<Text>` nodes instead of DOM tags |
 | Settings (network switches, providers, data, audit) | React DOM | **Replaceable with RN equivalent** | same runtime calls; RN `Switch`, lists, share sheet for export |
-| Visual identity (crystal, palette, faceted panels) | CSS | **Reusable with modifications** | port design tokens to a TS theme; clip-path facets → SVG (`react-native-svg`) |
+| Visual identity (ice-crystal palette, spires, faceted panels) | CSS + one generated SVG | **Reusable with modifications** | port design tokens to a TS theme; clip-path facets → SVG (`react-native-svg`) |
 | `storage-web` (sqlite-wasm, OPFS worker) | browser | **Replaceable with Expo equivalent** | new `storage-native` on `expo-sqlite` implementing the same `SqlDriver`; `SqliteStore` (all SQL) reused unchanged |
 | `egress-web` | browser `fetch` | **Reusable with modifications** | core logic is platform-neutral; RN also has `fetch` but streaming bodies need `expo/fetch` *(verify)*; extend the lint to the new package |
 | Bundle zip (`fflate`) | storage-web | **Reusable without modification** | pure JS, works in RN; files go through `expo-file-system` + share sheet |
