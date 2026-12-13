@@ -1,5 +1,7 @@
 /* The knowledge library against real SQLite (FTS5), with the real extractors. */
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8 } from "fflate";
 import {
@@ -398,5 +400,50 @@ describe("export and import of the library", () => {
     await fresh.importData(p.data, "skip");
     expect(await fresh.exportData()).toEqual(await store.exportData());
     expect(fresh).toBeInstanceOf(SqliteStore);
+  });
+});
+
+/* The demonstration collection in samples/ (built by scripts/make-samples.ts) goes through the
+   same import path as a user's files. */
+describe("sample library", () => {
+  const dir = join(import.meta.dirname, "..", "..", "..", "samples");
+  const file = (sub: string, name: string) => ({ name, bytes: new Uint8Array(readFileSync(join(dir, sub, name))), mediaType: "" });
+
+  it("every sample imports with the expected status, title and author; the unsupported one is refused", async () => {
+    const { store, knowledge, id } = await library();
+    const where: Record<string, string> = {
+      "the-fortress-charter.md": "Fortress Identity", "psalm-23-kjv.txt": "Scripture and Theology",
+      "kettlebell-swing-basics.html": "Fitness and Martial Arts", "sourdough-starter.docx": "Recipes and Household",
+      "knots-field-card.pdf": "Survival and Practical Skills", "alphabet-history.epub": "Language and History",
+      "notebook-photo.png": "Literature and Fiction",
+    };
+    const names = readdirSync(join(dir, "library")).sort();
+    expect(names).toEqual(Object.keys(where).sort());
+    const out: Record<string, { status: string; title: string; author: string; chunks: number }> = {};
+    for (const name of names) {
+      const o = imported(await knowledge.importFile(await id(where[name]!), file("library", name)));
+      out[name] = { status: o.document.status, title: o.document.title, author: o.document.author, chunks: o.chunks };
+    }
+    expect(out).toMatchObject({
+      "the-fortress-charter.md": { status: "indexed", title: "The Fortress Charter", author: "The Fortress project" },
+      "psalm-23-kjv.txt": { status: "indexed", title: "psalm-23-kjv" }, // plain text has no metadata: the file name is used until the user corrects it
+      "kettlebell-swing-basics.html": { status: "indexed", title: "Kettlebell Swing Basics", author: "The Fortress project" },
+      "sourdough-starter.docx": { status: "indexed", title: "Keeping a Sourdough Starter", author: "The Fortress project" },
+      "knots-field-card.pdf": { status: "indexed", title: "Knots Field Card", author: "The Fortress project" },
+      "alphabet-history.epub": { status: "indexed", title: "A Short History of the Alphabet", author: "The Fortress project" },
+      "notebook-photo.png": { status: "needs_ocr", chunks: 0 },
+    });
+    for (const [name, r] of Object.entries(out)) if (r.status === "indexed") expect(r.chunks, name).toBeGreaterThan(0);
+
+    const refused = await knowledge.importFile(await id("Literature and Fiction"), file("unsupported", "legacy-notes.doc"));
+    expect(refused).toMatchObject({ kind: "rejected" });
+    expect(await store.listDocuments()).toHaveLength(7);
+
+    const knots = await knowledge.search("bowline loop", {}, 3);
+    expect(knots.hits[0]!.citation).toBe("Knots Field Card — The Fortress project, pp. 1–3"); // three short pages fit one passage; the citation gives the whole range
+    const html = await knowledge.search("console scripts ignored", {}, 3);
+    expect(html.hits.map((h) => h.chunk.text).join(" ")).not.toContain("scripts are ignored"); // script content is not indexed
+    const psalm = await knowledge.search("still waters", { collectionIds: [await id("Scripture and Theology")] }, 3);
+    expect(psalm.hits[0]!.chunk.text).toContain("he leadeth me beside the still waters");
   });
 });

@@ -5,7 +5,7 @@ import { openMemoryDriver } from "@fortress/storage-web/memory";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { startStub } from "../../egress-web/test/stub-server.ts";
-import { buildProvider, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
+import { buildProvider, embeddingAccess, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
 
 const never = { aborted: false, addEventListener() {}, removeEventListener() {} };
 const collect = async <T>(g: AsyncIterable<T>) => { const o: T[] = []; for await (const x of g) o.push(x); return o; };
@@ -48,9 +48,10 @@ describe("mock provider (provider-spec §4)", () => {
   });
 });
 
+const egressWith = (settings: Record<string, unknown>) =>
+  createEgress({ fetch, settings: async () => settings, audit: async () => {} });
+
 describe("openai-compatible provider", () => {
-  const egressWith = (settings: Record<string, unknown>) =>
-    createEgress({ fetch, settings: async () => settings, audit: async () => {} });
 
   it("derives locality from its endpoint", () => {
     const e = egressWith({});
@@ -108,5 +109,32 @@ describe("openai-compatible provider", () => {
     expect(evs.find((e) => e.type === "meta")).toMatchObject({ providerId: "lm", model: "qwen-test", fallback: false });
     expect((await store.listMessages(c.id))[1]).toMatchObject({ content: "Hello from the stub.", status: "complete", provider_id: "lm" });
     expect((await store.listAudit(10)).map((a) => a.detail.purpose).sort()).toEqual(["provider:discover", "provider:generate"]);
+  });
+});
+
+describe("embeddings (OpenAI-compatible)", () => {
+  it("returns vectors in input order, through the policy-checked gateway", async () => {
+    stub = await startStub();
+    const access = embeddingAccess(config(stub.endpoint, { embedding_model: "nomic-embed" }), egressWith({ "network.local_network.enabled": true }));
+    if (!access.available) throw new Error(access.reason);
+    expect(access.provider.key).toBe("lm/nomic-embed");
+    const v = await access.provider.embed(["abc", "aeiou!"]);
+    expect(v.map((x) => Array.from(x))).toEqual([[3, 1, 1], [6, 5, 1]]);
+    expect(stub.requests[0]!.body).toEqual({ model: "nomic-embed", input: ["abc", "aeiou!"] });
+  });
+
+  it("explains why semantic indexing is unavailable", () => {
+    const e = egressWith({});
+    expect(embeddingAccess(null, e)).toEqual({ available: false, reason: "No embedding model is configured." });
+    expect(embeddingAccess(config("http://127.0.0.1:1234/v1"), e)).toMatchObject({ available: false, reason: expect.stringMatching(/No embedding model is set/) });
+    expect(embeddingAccess({ ...config("http://127.0.0.1:1234/v1", { embedding_model: "m" }), enabled: false }, e)).toMatchObject({ reason: expect.stringMatching(/switched off/) });
+    expect(embeddingAccess(config("https://api.example.com/v1", { embedding_model: "m" }), e)).toMatchObject({ reason: expect.stringMatching(/never leaves your network/) });
+  });
+
+  it("a blocked network becomes an error the library reports, not a crash", async () => {
+    stub = await startStub();
+    const access = embeddingAccess(config("http://192.168.1.50:1234/v1", { embedding_model: "m" }), egressWith({}));
+    if (!access.available) throw new Error(access.reason);
+    await expect(access.provider.embed(["x"])).rejects.toThrow(/local network/i);
   });
 });

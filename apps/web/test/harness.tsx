@@ -28,6 +28,7 @@ export async function mountApp(opts: { fetch?: typeof fetch; hash?: string; seed
     egress: (audit) => createEgress({ fetch: fetchSpy, settings: () => store.getSettings(), audit }),
     pause,
   });
+  await runtime.init();
   await opts.seed?.(runtime);
   if (opts.hash) location.hash = opts.hash;
   const view = render(<App runtime={runtime} />);

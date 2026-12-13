@@ -31,8 +31,10 @@ contracts/        language-neutral source of truth: SQL schema, JSON Schemas, sp
 packages/core     domain logic: pure TypeScript, no DOM, no network, no storage, no dependencies
 packages/storage-web    SQLite (wasm) in a Web Worker on OPFS; FortressStore; bundle zip
 packages/egress-web     the only code allowed to use the network; policy check + audit
-packages/providers-web  test provider and OpenAI-compatible provider
-apps/web          React UI (Command, Settings)
+packages/providers-web  test provider, OpenAI-compatible provider and embeddings
+packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EPUB; PDF via an injected reader)
+apps/web          React UI (Command, Library, Memory, Personality, Settings)
+samples/          the small demonstration library (rebuilt by scripts/make-samples.ts)
 legacy/python-prototype frozen v0.2.0 app (reference only; do not develop)
 docs/             architecture, decisions, platform limitations
 ```
@@ -47,7 +49,9 @@ docs/             architecture, decisions, platform limitations
 * **No silent fallback.** Never add code that tries a less local provider when a more
   local one fails. Selection lives only in `core/src/policy.ts`.
 * **Data.** Schema changes are new numbered migrations in `contracts/sqlite/migrations/`,
-  never edits to existing ones. Anything the user owns must appear in the export bundle.
+  never edits to existing ones once released. An unreleased migration that changes after
+  your browser applied it leaves that dev database behind: delete the site's storage
+  (DevTools → Application → Storage) to start again. Anything the user owns must appear in the export bundle.
 * **No placeholders.** A screen or control either works or is not shown.
 * **Architecture changes** need the owner's approval first; record them in `docs/decisions.md`.
 * **Secrets** are never committed. Phase 1 stores no API keys.

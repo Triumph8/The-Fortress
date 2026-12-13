@@ -1,11 +1,12 @@
 # The Fortress
 
-A private, local-first AI companion. It runs in the browser today; a native SwiftUI iPhone
-app with on-device models comes later. Your data stays on your device unless you switch a
+A private, local-first AI companion. It runs in the browser today; a native iPhone app
+(React Native + Expo, decision D11) with on-device models comes later. Your data stays on your device unless you switch a
 connection on, and you can inspect, export and delete all of it.
 
-**Status: v0.3.0, Phase 1 of the [architecture](docs/ARCHITECTURE.md).** A browser
-prototype with one complete feature, the *Command* conversation, plus Settings.
+**Status: v0.4.0.** A browser prototype with conversations (*Command*), a personality
+that lives apart from any model, a local knowledge library, scoped memory, and Settings.
+See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
 
 ## What works
 
@@ -24,10 +25,40 @@ prototype with one complete feature, the *Command* conversation, plus Settings.
   * import it back with a preview, choosing to skip or replace existing items
   * delete everything
 * **Prompt assembly:** a fixed token budget. It keeps the persona and its rules
-  (including "does not claim to be conscious"), then confirmed memories, then as much
-  recent history as fits, and tells you what was left out.
+  (including "does not claim to be conscious"), then memories, then library passages,
+  then as much recent history as fits, and tells you what was left out.
+* **Personality** ([spec](contracts/personality-spec.md)):
+  * stored in the database, independent of the model: switching models keeps it, and
+    editing it changes no provider
+  * sections for identity, operating principles, communication style, influences, a
+    system-inspired progression voice, behaviour per domain, your preferences, and
+    safety rules; three fixed rules always come first and cannot be edited away
+  * every save is a version you can restore; personalities export to, and import from,
+    a JSON file
+  * **agents** inherit the core identity and add their own role; choose one per conversation
+* **Knowledge library** ([spec](contracts/knowledge-spec.md)):
+  * ten starting collections, which you can rename, describe, export or delete, plus
+    your own
+  * import of PDF, Word (.docx), EPUB, HTML, Markdown and plain text, read and indexed
+    on this device. The original file is kept.
+  * Title and author are detected; you can correct them, and add origin, usage notes
+    and the source's own date.
+  * Each file gets a status: indexed, partly indexed, needs OCR (images and scans are
+    kept for later), or not indexed. Problems are listed, and unsupported files get a
+    clear reason. Nothing is dropped silently.
+  * keyword search (SQLite FTS5) that works offline, per collection or across all, with
+    citations to page or section
+  * optional semantic search through an embedding model on a server you run, local
+    network only. When it is unavailable, the app says why.
+  * re-index, replace with a new version, duplicate detection, notes on a source
+    labelled as quotation, summary, interpretation or inference
+  * in a conversation, choose *Library: off / all / chosen collections*. The passages
+    used appear under the reply as quoted, cited sources, kept apart from the AI's words.
+* **Memory:** long-term, preference, project, agent and working (one conversation)
+  scopes. Each memory is used only where it applies, and you can add, edit, archive or
+  forget any of them. Importing documents never creates memories.
 
-Not yet built (later phases): memory and knowledge screens, agents and tools, the
+Not yet built: text recognition (OCR) for images and scans, agents with tools, the
 dashboard, the native iPhone app and on-device models. See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
@@ -46,11 +77,18 @@ Open http://localhost:5173. To get replies, go to **Settings → AI providers**:
 * **Add a model server…** connects LM Studio (enable CORS in LM Studio first). Then
   switch **Local network** on.
 
+### Try the library
+
+`samples/library/` holds seven small files, one per format. They were written for this
+project, except Psalm 23, which is the public-domain King James Version. One of them is
+an image that needs OCR. `samples/unsupported/legacy-notes.doc` shows how a refused
+file is reported. In **Library**, choose a collection, then **Choose files…**, and
+select them. `node scripts/make-samples.ts` rebuilds them.
+
 ## Develop
 
 ```
-npm run check     # typecheck, architecture lint, 149 tests
-npm run build
+npm run check     # architecture lint, typecheck, 260 tests, build
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

@@ -1,6 +1,7 @@
 # The Fortress: Architecture v2
 
-**Status:** approved on 2026-12-13 ("Approve, start Phase 1"). Phase 1 is implemented; see §10.
+**Status:** approved on 2026-12-13 ("Approve, start Phase 1"). Phase 1 is implemented (§10);
+the personality and knowledge architecture is implemented in v0.4.0 (§11).
 **Supersedes:** the Python/FastAPI architecture of v0.1–v0.2 (now `legacy/python-prototype/documentation/ARCHITECTURE.md`).
 **Amended 2026-12-13:** the iPhone app is now React Native + Expo with Swift native modules
 (decisions D11–D13). Where this document says SwiftUI or a Swift mirror of `core`, read
@@ -108,6 +109,7 @@ core ──▶ (nothing: no I/O of any kind)
 | Database | `@sqlite.org/sqlite-wasm` (official; includes FTS5; `opfs-sahpool` VFS needs no special server headers) | GRDB.swift or system `sqlite3` |
 | Tests | Vitest; Testing Library + jsdom for components | XCTest / Swift Testing |
 | Bundle zip | `fflate` (small, no dependencies) | Apple `Compression`, or a small zip library |
+| PDF text (v0.4.0, D14) | `pdfjs-dist`, loaded only when a PDF is imported | PDFKit (native module) |
 | On-device AI | none in Phase 1 (see §4.5) | `FoundationModels`; later MLX Swift |
 
 No state-management library, router library or CSS framework in Phase 1; the
@@ -304,6 +306,11 @@ query ─▶ FTS5 candidates ∪ vector candidates ─▶ merge (reciprocal-rank
   an optimisation for later.
 * Retrieved chunks enter the prompt as **quoted, untrusted source material** with
   document titles, never as instructions (see §7.4).
+* v0.4.0 detail: [contracts/knowledge-spec.md](../contracts/knowledge-spec.md) (collections,
+  formats, statuses, chunking, search, citations) and
+  [contracts/personality-spec.md](../contracts/personality-spec.md). In the browser, vectors
+  come from an embedding model on a server the user runs (D15), not from a model bundled
+  with the app.
 
 ### 5.3 Prompt assembly (one function in `core`, mirrored in Swift)
 
@@ -500,3 +507,39 @@ Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everythi
 * The gateway refuses HTTP redirects, sends no cookies or referrer, and logs URLs without
   query strings. A redirect could otherwise carry an approved local request to the internet.
 * `fflate` (zip) lives in `storage-web`, not the app.
+
+---
+
+## 11. Personality and knowledge status (v0.4.0, 2026-12-13)
+
+Implemented on branch `feature/personality-knowledge` from the owner's brief
+*Personality and Knowledge Architecture*. Contracts: [personality-spec](../contracts/personality-spec.md),
+[knowledge-spec](../contracts/knowledge-spec.md), migration `0002_personality_knowledge.sql`,
+memory scopes in [memory-spec](../contracts/memory-spec.md), bundle format 2 in
+[bundle-spec](../contracts/bundle-spec.md).
+
+| Required proof (from the brief) | Verified by |
+|---|---|
+| Personality persists across restarts | `storage-web/test/personality.test.ts` (database closed and reopened from its file image); **manual**: edit kept after a browser reload on OPFS |
+| Personality edits change no provider | `personality.test.ts`, `apps/web/test/personality-memory.test.tsx` |
+| Documents import and index locally | `knowledge.test.ts` (each format; the sample library), `library.test.tsx`; **manual**: all samples in the browser, the PDF through pdf.js's worker |
+| Search works offline | `knowledge.test.ts` (`fetch` replaced by one that throws), `library.test.tsx` (no fetch calls) |
+| Passages trace back to their sources | `knowledge.test.ts` (document, page, heading, original bytes), conformance `knowledge/citation.json`, `library.test.tsx` |
+| Collections stay isolated | `knowledge.test.ts`, `library.test.tsx` |
+| Removing a document removes its index entries | `knowledge.test.ts` (FTS rows, vectors, notes, original), `library.test.tsx` |
+| Unsupported files give clear errors | `ingest.test.ts`, `knowledge.test.ts`, `library.test.tsx` |
+| Memory and reference knowledge stay separate | `knowledge.test.ts` (imports create no memories; separate labelled prompt sections), `library.test.tsx` |
+| Upgrade from a v0.3 database keeps all data | `storage-web/test/upgrade.test.ts` |
+
+### Implementation notes
+
+* Released migrations are immutable. During development, a browser database that had an
+  earlier draft of migration 2 applied failed at runtime with a missing column; no user
+  data was involved. Recording a checksum per migration would catch this early, but it
+  changes `schema_migrations` in the shared contract, so it is proposed rather than done.
+* Semantic search has no similarity threshold yet: it always returns the nearest passages,
+  and fusion with keyword results decides the order. Keyword-only search returns only matches.
+* Plain-text files have no metadata, so their title is the file name until the user
+  corrects it.
+* OCR is not implemented. Images and scanned PDFs are kept with status `needs_ocr`.
+* No bulk import was done; only the seven files in `samples/`.

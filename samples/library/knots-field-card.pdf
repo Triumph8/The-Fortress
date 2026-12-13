@@ -1,0 +1,58 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 242 >>
+stream
+BT /F1 12 Tf 72 720 Td 16 TL (Knots Field Card) Tj T* () Tj T* (Bowline) Tj T* (Makes a fixed loop at the end of a rope that will not slip or jam.) Tj T* (It is easy to untie after loading, but check it before trusting weight to it.) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 190 >>
+stream
+BT /F1 12 Tf 72 720 Td 16 TL (Clove hitch) Tj T* () Tj T* (Two half hitches around a post or rail.) Tj T* (Quick to tie and adjust, but it can slip when the load changes direction.) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 186 >>
+stream
+BT /F1 12 Tf 72 720 Td 16 TL (Reef knot) Tj T* () Tj T* (Joins two ends of the same cord, as when tying a bundle.) Tj T* (Never use it to join two ropes that will carry a load.) Tj T* ET
+endstream
+endobj
+10 0 obj
+<< /Title (Knots Field Card) /Author (The Fortress project) /ModDate (D:20261201090000Z) /Producer (Fortress test fixtures) >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000000616 00000 n 
+0000000742 00000 n 
+0000000983 00000 n 
+0000001109 00000 n 
+0000001346 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R /Info 10 0 R >>
+startxref
+1489
+%%EOF

@@ -1,10 +1,17 @@
-import type { ChatEvent, Conversation, Message } from "@fortress/core";
+import {
+  type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type RetrievalEvent,
+} from "@fortress/core";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { errorText, formatWhen, useApp } from "../context.ts";
 import { Crystal } from "../Crystal.tsx";
 import { Markdown } from "../markdown.tsx";
+import { type SourceList, Sources } from "./Sources.tsx";
 
 type Meta = Extract<ChatEvent, { type: "meta" }>;
+
+type Options = Omit<ConversationSettings, "conversation_id">;
+const fromEvent = (e: RetrievalEvent): SourceList => ({ refs: e.results, included: null, semanticNote: e.mode === "keyword" ? "Found by keyword search." : null });
 
 const STATUS_LABEL: Partial<Record<Message["status"], string>> = { partial: "Stopped early", error: "Failed" };
 
@@ -21,6 +28,12 @@ export function CommandView() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [options, setOptions] = useState<Options>({ ...DEFAULT_CONVERSATION_SETTINGS });
+  const [agents, setAgents] = useState<Personality[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
+  const [liveSources, setLiveSources] = useState<SourceList | null>(null);
+  const [chipsOpen, setChipsOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const active = threads.find((t) => t.id === activeId) ?? null;
@@ -40,9 +53,33 @@ export function CommandView() {
     setRenaming(null);
     setNotice(null);
     setLastMeta(null);
-    if (!activeId) return setMessages([]);
+    if (!activeId) {
+      setSources(new Map());
+      return setMessages([]);
+    }
     void runtime.store.listMessages(activeId).then(setMessages);
+    void runtime.store.getConversationSettings(activeId).then(({ conversation_id: _, ...o }) => {
+      setOptions(o);
+      setChipsOpen(o.collection_ids.length === 0);
+    });
+    void loadSources(activeId);
   }, [activeId, runtime, version]);
+
+  useEffect(() => {
+    void runtime.store.listPersonalities().then((ps) => setAgents(ps.filter((p) => p.kind === "agent")));
+    void runtime.store.listCollections().then(setCollections);
+  }, [runtime, version]);
+
+  async function loadSources(id: string) {
+    const events = await runtime.store.listRetrievalEvents({ conversationId: id, limit: 1000 });
+    setSources(new Map(events.filter((e) => e.message_id).map((e) => [e.message_id!, fromEvent(e)])));
+  }
+
+  const saveOptions = async (patch: Partial<Options>) => {
+    const next = { ...options, ...patch };
+    setOptions(next);
+    if (activeId) await runtime.store.putConversationSettings({ conversation_id: activeId, ...next });
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
@@ -60,6 +97,7 @@ export function CommandView() {
     abortRef.current?.abort();
     const c = await svc.create();
     await loadThreads();
+    setOptions({ ...DEFAULT_CONVERSATION_SETTINGS });
     setActiveId(c.id);
     setListOpen(false);
   };
@@ -74,6 +112,7 @@ export function CommandView() {
     try {
       if (!id) {
         id = (await svc.create()).id;
+        await runtime.store.putConversationSettings({ conversation_id: id, ...options });
         setActiveId(id);
       }
       const controller = new AbortController();
@@ -89,6 +128,12 @@ export function CommandView() {
           setStreaming((s) => (s ? { ...s, meta: ev } : s));
         } else if (ev.type === "delta") {
           setStreaming((s) => (s ? { ...s, text: s.text + ev.text } : s));
+        } else if (ev.type === "sources") {
+          setLiveSources({
+            refs: ev.hits.map((h) => ({ chunk_id: h.chunk.id, document_id: h.document.id, rank: h.rank, score: h.score, sources: h.sources, citation: h.citation })),
+            included: ev.included,
+            semanticNote: ev.semantic.available ? null : `Semantic search unavailable: ${ev.semantic.reason}`,
+          });
         } else if (ev.type === "notice") {
           setNotice(ev.message);
         }
@@ -98,7 +143,11 @@ export function CommandView() {
     } finally {
       abortRef.current = null;
       setStreaming(null);
-      if (id) setMessages(await runtime.store.listMessages(id));
+      if (id) {
+        setMessages(await runtime.store.listMessages(id));
+        await loadSources(id);
+      }
+      setLiveSources(null);
       await loadThreads();
     }
   };
@@ -175,6 +224,45 @@ export function CommandView() {
           )}
         </div>
 
+        <div className="convo-options" aria-label="Conversation options">
+          <label>Agent
+            <select value={options.agent_id ?? ""} onChange={(e) => void saveOptions({ agent_id: e.target.value || null })} disabled={!!streaming}>
+              <option value="">Core personality</option>
+              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label>Library
+            <select value={options.knowledge_mode} onChange={(e) => {
+              const mode = e.target.value as Options["knowledge_mode"];
+              if (mode === "collections" && options.collection_ids.length === 0) setChipsOpen(true);
+              void saveOptions({ knowledge_mode: mode });
+            }} disabled={!!streaming}>
+              <option value="off">Off</option>
+              <option value="all">All collections</option>
+              <option value="collections">Chosen collections</option>
+            </select>
+          </label>
+          <label>Project
+            <input value={options.project} maxLength={200} placeholder="none" onChange={(e) => setOptions({ ...options, project: e.target.value })}
+              onBlur={(e) => void saveOptions({ project: e.target.value.trim() })} />
+          </label>
+          {options.knowledge_mode === "collections" && (
+            <details className="chips-box" open={chipsOpen} onToggle={(e) => setChipsOpen(e.currentTarget.open)}>
+              <summary>{options.collection_ids.length === 0 ? "Choose collections" : collections.filter((c) => options.collection_ids.includes(c.id)).map((c) => c.name).join(", ")}</summary>
+            <fieldset className="chips" aria-label="Collections to search">
+              {collections.map((c) => (
+                <label key={c.id} className={`chip${options.collection_ids.includes(c.id) ? " on" : ""}`}>
+                  <input type="checkbox" checked={options.collection_ids.includes(c.id)}
+                    onChange={(e) => void saveOptions({ collection_ids: e.target.checked ? [...options.collection_ids, c.id] : options.collection_ids.filter((x) => x !== c.id) })} />
+                  {c.name}
+                </label>
+              ))}
+              {options.collection_ids.length === 0 && <span className="hint">Choose at least one, or nothing is searched.</span>}
+            </fieldset>
+            </details>
+          )}
+        </div>
+
         {confirmDelete && active && (
           <div className="confirm" role="alertdialog" aria-label="Confirm delete">
             <span>Delete “{active.title}” and its {messages.length} message{messages.length === 1 ? "" : "s"}? This cannot be undone.</span>
@@ -193,7 +281,11 @@ export function CommandView() {
               <p>Everything stays on this device unless you switch a connection on in Settings.</p>
             </div>
           )}
-          {messages.map((m) => (
+          {messages.map((m, i) => {
+            const prev = messages[i - 1];
+            const src = m.role === "assistant" && prev?.role === "user" ? sources.get(prev.id) : undefined;
+            const unanswered = m.role === "user" && messages[i + 1]?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
+            return (
             <div key={m.id} className={`msg ${m.role}`} data-status={m.status}>
               <div className="who">{m.role === "user" ? "You" : "Fortress"}</div>
               {m.role === "assistant"
@@ -205,13 +297,16 @@ export function CommandView() {
                   {STATUS_LABEL[m.status] && <span className="tag amber">{STATUS_LABEL[m.status]}</span>}
                 </div>
               )}
+              {(src ?? unanswered) && <Sources list={(src ?? unanswered)!} />}
             </div>
-          ))}
+            );
+          })}
           {streaming && streaming.meta && (
             <div className="msg assistant streaming">
               <div className="who">Fortress</div>
               <div className="body md">{streaming.text ? <Markdown text={streaming.text} /> : null}</div>
               <div className="model">{streaming.meta.providerName} · {streaming.meta.model}</div>
+              {liveSources && <Sources list={liveSources} />}
             </div>
           )}
           <div ref={endRef} />

@@ -4,7 +4,7 @@ import {
 } from "@fortress/core";
 import { BundleReadError } from "@fortress/storage-web";
 import { type FormEvent, useEffect, useState } from "react";
-import { errorText, useApp } from "../context.ts";
+import { download, errorText, fileStamp, useApp } from "../context.ts";
 import type { ProviderView } from "../runtime.ts";
 
 export function SettingsView() {
@@ -240,13 +240,7 @@ function Data() {
   const [wipeText, setWipeText] = useState("");
 
   const exportNow = async () => {
-    const bytes = await runtime.exportBundle();
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `fortress-${new Date().toISOString().slice(0, 10)}.fortress`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    download(await runtime.exportBundle(), `fortress-${fileStamp()}.fortress`, "application/zip");
     setMessage("Export created.");
     changed();
   };
@@ -292,7 +286,7 @@ function Data() {
       <h2 className="section-label" id="s-data">Your data</h2>
       <p className="muted">
         {runtime.storage.persistent ? "Stored in this browser's private storage for this site." : "Kept in memory only: it is lost when this page closes."}{" "}
-        Export makes a <code>.fortress</code> file you can keep, inspect (it is a zip of JSON lines) or import later, including into the future iPhone app.
+        Export makes a <code>.fortress</code> file you can keep, inspect (it is a zip of JSON lines plus your original documents) or import later, including into the future iPhone app.
         Exports never contain the audit log, and provider settings are always imported switched off.
       </p>
       <div className="row-actions">
@@ -306,7 +300,7 @@ function Data() {
       {message && <p className="result" role="status">{message}</p>}
       {pending && (
         <div className="sub-form" aria-label="Import preview">
-          <p><strong>{pending.name}</strong> contains {pending.data.conversations.length} conversations, {pending.data.messages.length} messages, {pending.data.memories.length} memories, {pending.data.provider_configs.length} providers and {pending.data.settings.length} settings.</p>
+          <p><strong>{pending.name}</strong> contains {bundleSummary(pending.data)}.</p>
           <label className="field">
             When an item already exists
             <select value={strategy} onChange={(e) => setStrategy(e.target.value as MergeStrategy)}>
@@ -322,12 +316,12 @@ function Data() {
       )}
       {result && (
         <p className="result" role="status">
-          Imported: {Object.entries(result).map(([t, c]) => `${t.replace("_", " ")} ${c.inserted} new, ${c.replaced} replaced, ${c.skipped} skipped`).join("; ")}.
+          Imported: {Object.entries(result).filter(([, c]) => c.inserted + c.replaced + c.skipped > 0).map(([t, c]) => `${t.replace(/_/g, " ")} ${c.inserted} new, ${c.replaced} replaced, ${c.skipped} skipped`).join("; ") || "nothing"}.
         </p>
       )}
       {wiping && (
         <div className="confirm" role="alertdialog" aria-label="Confirm delete all">
-          <span>This permanently deletes every conversation, memory, provider, setting and audit entry in this browser. Export first if you want a copy. Type <strong>delete</strong> to confirm.</span>
+          <span>This permanently deletes every conversation, memory, library document, personality, provider, setting and audit entry in this browser. Export first if you want a copy. Type <strong>delete</strong> to confirm.</span>
           <input aria-label="Type delete to confirm" value={wipeText} onChange={(e) => setWipeText(e.target.value)} />
           <button className="btn small primary danger" type="button" disabled={wipeText.trim().toLowerCase() !== "delete"} onClick={() => void wipeNow()}>Delete everything</button>
           <button className="btn small ghost" type="button" onClick={() => { setWiping(false); setWipeText(""); }}>Cancel</button>
@@ -337,10 +331,30 @@ function Data() {
   );
 }
 
+const LABELS: Record<string, string> = {
+  conversations: "conversations", messages: "messages", memories: "memories", provider_configs: "providers", settings: "settings",
+  personalities: "personalities", personality_versions: "personality versions", collections: "collections", documents: "documents",
+  chunks: "passages", source_notes: "source notes", retrieval_events: "retrieval records", conversation_settings: "conversation options",
+};
+function bundleSummary(data: BundleData) {
+  const parts = Object.entries(LABELS).map(([k, label]) => [(data[k as keyof BundleData] as unknown[]).length, label] as const).filter(([n]) => n > 0);
+  const originals = Object.keys(data.originals).length;
+  if (originals) parts.push([originals, "original files"]);
+  return parts.length ? parts.map(([n, l]) => `${n} ${l}`).join(", ") : "no data";
+}
+
 /* -------------------------------------------------------------------- audit */
 const describe = (e: AuditEvent) => {
   const d = e.detail as Record<string, unknown>;
   if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
+  if (e.kind === "data" && typeof d.action === "string" && d.action.startsWith("knowledge.")) {
+    const what: Record<string, string> = {
+      "knowledge.import": "Library import", "knowledge.import.rejected": "Library import refused", "knowledge.import.duplicate": "Library duplicate skipped",
+      "knowledge.reindex": "Library re-index", "knowledge.remove": "Library document removed", "knowledge.collection.delete": "Library collection deleted",
+    };
+    const extra = [d.filename, d.status, d.chunks !== undefined ? `${d.chunks} passages` : null, d.reason].filter(Boolean).join(", ");
+    return `${what[d.action] ?? d.action}${extra ? ` (${extra})` : ""}`;
+  }
   if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
   return JSON.stringify(d);
 };

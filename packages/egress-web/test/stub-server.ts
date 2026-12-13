@@ -24,6 +24,13 @@ export async function startStub(opts: StubOptions = {}) {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ object: "list", data: (opts.models ?? ["qwen-test"]).map((id) => ({ id, object: "model" })) }));
     }
+    if (path === "/v1/embeddings") {
+      const input = ((requests.at(-1)!.body as { input?: string[] }).input ?? []);
+      res.writeHead(200, { "content-type": "application/json" });
+      // reversed order with explicit indexes, as some servers do; vector = [length, vowel count, 1]
+      const data = input.map((s, index) => ({ index, embedding: [s.length, (s.match(/[aeiou]/gi) ?? []).length, 1] })).reverse();
+      return res.end(JSON.stringify({ object: "list", data }));
+    }
     if (path === "/v1/chat/completions") {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.on("close", () => { if (!res.writableEnded) closedEarly = true; });

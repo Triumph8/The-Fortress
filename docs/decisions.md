@@ -58,3 +58,13 @@ first: add a new entry that supersedes the old one, never edit history.
 ## D13. The browser app stays as a development harness
 **Decision:** `apps/web` remains the browser-accessible development environment and shares all packages with `apps/mobile`. It is not the product and is not shipped to the phone.
 **Status:** proposed with the migration assessment.
+
+## D14. pdf.js for PDF text in the browser (proposed with v0.4.0)
+**Decision:** use `pdfjs-dist` (Mozilla, Apache-2.0, no dependencies) to extract PDF text in the web app. It is imported only when a PDF is imported and runs in its own worker; it fetches nothing and renders nothing.
+**Why:** PDF is a required format, and writing a reliable PDF parser is not realistic. It is the largest dependency so far (about 37 MB unpacked, about 1.7 MB in the built app, none of it in the initial page load).
+**Status:** in use; awaiting the owner's review. On the iPhone, PDFKit replaces it through a native module.
+
+## D15. Semantic search through a local embedding server (proposed with v0.4.0)
+**Decision:** the library's vectors come from an embedding model on an OpenAI-compatible server the user configures (for example LM Studio), chosen in *Library → Semantic search*. Only servers on this device or the local network may be used for library text, even if *Internet* is switched on, and every request goes through the egress gateway and the audit log. Keyword search never depends on it.
+**Why:** no model download, no cloud dependency, and LM Studio remains optional. It is the same path chat already uses.
+**Status:** in use; awaiting the owner's review. On the iPhone, Apple's on-device embeddings are the planned source.

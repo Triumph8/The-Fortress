@@ -4,15 +4,34 @@ import { Ctx } from "./context.ts";
 import { Crystal } from "./Crystal.tsx";
 import type { Runtime } from "./runtime.ts";
 import { CommandView } from "./views/Command.tsx";
+import { LibraryView } from "./views/Library.tsx";
+import { MemoryView } from "./views/Memory.tsx";
+import { PersonalityView } from "./views/Personality.tsx";
 import { SettingsView } from "./views/Settings.tsx";
 
 const ROUTES = {
   command: { title: "Command", sub: "Talk with the Fortress", glyph: "◇" },
+  library: { title: "Library", sub: "Your reference documents, searched on this device", glyph: "▤" },
+  memory: { title: "Memory", sub: "What the Fortress remembers about you, kept apart from the library", glyph: "◉" },
+  personality: { title: "Personality", sub: "Identity, principles and agents, independent of any model", glyph: "✦" },
   settings: { title: "Settings", sub: "Providers, network, your data and the audit log", glyph: "⚙" },
 } as const;
 type Route = keyof typeof ROUTES;
 
-const routeFromHash = (): Route => (location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "command");
+const routeFromHash = (): Route => {
+  const r = location.hash.replace(/^#\/?/, "").split("/")[0]!;
+  return r in ROUTES ? (r as Route) : "command";
+};
+
+function View({ route }: { route: Route }) {
+  switch (route) {
+    case "command": return <section className="view flush"><CommandView /></section>;
+    case "library": return <section className="view"><LibraryView /></section>;
+    case "memory": return <section className="view"><MemoryView /></section>;
+    case "personality": return <section className="view"><PersonalityView /></section>;
+    default: return <section className="view"><SettingsView /></section>;
+  }
+}
 
 export function App({ runtime }: { runtime: Runtime }) {
   const [route, setRoute] = useState<Route>(routeFromHash);
@@ -74,7 +93,7 @@ export function App({ runtime }: { runtime: Runtime }) {
             <div><h1>{page.title}</h1><p className="sub">{page.sub}</p></div>
           </header>
           {runtime.storage.note && <div className="notice storage-note" role="status">{runtime.storage.note}</div>}
-          {route === "command" ? <section className="view flush"><CommandView /></section> : <section className="view"><SettingsView /></section>}
+          <View route={route} />
         </main>
       </div>
     </Ctx.Provider>

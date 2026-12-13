@@ -4,6 +4,7 @@ import { OpenAICompatibleProvider } from "./openai-compatible.ts";
 
 export { MOCK_MODEL, MockProvider } from "./mock.ts";
 export { OpenAICompatibleProvider } from "./openai-compatible.ts";
+export { embeddingAccess, OpenAICompatibleEmbeddings } from "./embeddings.ts";
 
 export const PROVIDER_KINDS = ["mock", "openai-compatible"] as const;
 

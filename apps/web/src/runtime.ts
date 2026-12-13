@@ -1,14 +1,16 @@
 /* Wires the packages together for the browser: database, network gateway,
-   providers and the conversation service. Tests build one with an in-memory
-   database and a scripted fetch. */
+   providers, personality, knowledge library and the conversation service. Tests build
+   one with an in-memory database and a scripted fetch. */
 
 import {
   APP_VERSION, type AuditEvent, buildBundle, type BundleData, type Clock, ConversationService, createUuidV7,
-  DEFAULT_PERSONA, type Egress, type FortressStore, type IdGenerator, isoFromMs, type MergeStrategy, parseBundle,
-  type ParseResult, type ProviderConfig, type ProviderStatus, withDefaults,
+  DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, isoFromMs,
+  KnowledgeService, MemoryService, type MergeStrategy, parseBundle, type ParseResult, PersonalityService, type ProviderConfig,
+  type ProviderStatus, withDefaults,
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
-import { buildProvider } from "@fortress/providers-web";
+import { createExtractor, type PdfReader } from "@fortress/ingest";
+import { buildProvider, embeddingAccess } from "@fortress/providers-web";
 import { migrate, openWorkerDriver, type SqlDriver, SqliteStore, unzipBundle, zipBundle } from "@fortress/storage-web";
 
 export interface ProviderView {
@@ -18,8 +20,27 @@ export interface ProviderView {
   supported: boolean;
 }
 
+export interface RuntimeOptions {
+  egress?: (audit: (detail: Record<string, unknown>) => Promise<void>) => Egress;
+  pause?: () => Promise<void>;
+  pdf?: PdfReader;
+  hash?: Hasher;
+}
+
+const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+export const webHash: Hasher = async (data) =>
+  hex(await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data.slice()));
+
+/* The PDF reader is loaded only when a PDF is actually imported. */
+const lazyPdf: PdfReader = async (bytes) => (await import("./pdf.ts")).readPdf(bytes);
+
+const countsOf = (data: BundleData) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length]));
+
 export class Runtime {
   readonly conversations: ConversationService;
+  readonly personalities: PersonalityService;
+  readonly knowledge: KnowledgeService;
+  readonly memories: MemoryService;
   readonly egress: Egress;
   private readonly auditListeners = new Set<() => void>();
 
@@ -28,19 +49,34 @@ export class Runtime {
     readonly clock: Clock,
     readonly ids: IdGenerator,
     readonly storage: { persistent: boolean; note?: string },
-    opts: { egress?: (audit: (detail: Record<string, unknown>) => Promise<void>) => Egress; pause?: () => Promise<void> } = {},
+    opts: RuntimeOptions = {},
   ) {
     const auditEgress = (d: Record<string, unknown>) => this.audit("egress", d);
     this.egress = opts.egress?.(auditEgress) ?? createBrowserEgress({ settings: () => store.getSettings(), audit: auditEgress });
     const pause = opts.pause;
+    this.personalities = new PersonalityService(store, clock, ids);
+    this.memories = new MemoryService(store, clock, ids);
+    this.knowledge = new KnowledgeService({
+      repo: store, clock, ids, hash: opts.hash ?? webHash,
+      extract: createExtractor({ pdf: opts.pdf ?? lazyPdf }),
+      embeddings: () => this.embeddingAccess(),
+      audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
+    });
     this.conversations = new ConversationService({
-      store, clock, ids, persona: DEFAULT_PERSONA,
+      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, ...(pause ? { pause } : {}) });
           return provider ? [{ config, provider }] : [];
         }),
     });
+  }
+
+  /* First-run data: the default personality and the initial library collections. */
+  async init() {
+    await this.personalities.ensureDefault();
+    await this.knowledge.ensureInitialCollections();
+    return this;
   }
 
   now() {
@@ -83,9 +119,23 @@ export class Runtime {
     return config;
   }
 
+  /* The server chosen for the library's semantic index, if it can be used. */
+  async embeddingAccess(): Promise<EmbeddingAccess> {
+    const id = (await this.settings()).embedding_provider_id as string | null;
+    if (!id) return { available: false, reason: "No embedding model is configured." };
+    return embeddingAccess(await this.store.getProviderConfig(id), this.egress);
+  }
+
   async exportBundle(): Promise<Uint8Array> {
     const data = await this.store.exportData();
-    await this.audit("data", { action: "export", counts: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length])) });
+    await this.audit("data", { action: "export", counts: countsOf(data) });
+    return zipBundle(buildBundle(data, APP_VERSION, this.now()));
+  }
+
+  /* One collection with its documents, originals, passages and notes. */
+  async exportCollection(collectionId: string): Promise<Uint8Array> {
+    const data = await this.store.exportData(collectionId);
+    await this.audit("data", { action: "export-collection", collection_id: collectionId, counts: countsOf(data) });
     return zipBundle(buildBundle(data, APP_VERSION, this.now()));
   }
 
@@ -97,12 +147,14 @@ export class Runtime {
   async importBundle(data: BundleData, strategy: MergeStrategy) {
     const counts = await this.store.importData(data, strategy);
     await this.audit("data", { action: "import", strategy, counts });
+    await this.init(); // a bundle may not contain a core personality
     return counts;
   }
 
   async wipe() {
     await this.store.wipe();
     await this.audit("data", { action: "wipe" });
+    await this.init();
   }
 }
 
@@ -129,12 +181,12 @@ export async function bootBrowser(): Promise<Runtime> {
     const opened = await openWorkerDriver();
     const store = await ready(opened.driver, browserClock);
     const note = opened.persistent ? undefined : storageNote(opened.reason);
-    return new Runtime(store, browserClock, browserIds(), { persistent: opened.persistent, ...(note ? { note } : {}) }, { pause });
+    return new Runtime(store, browserClock, browserIds(), { persistent: opened.persistent, ...(note ? { note } : {}) }, { pause }).init();
   } catch (e) {
     // Loaded only when needed: it runs SQLite on the main thread.
     const { openMemoryDriver } = await import("@fortress/storage-web/memory");
     const store = await ready(await openMemoryDriver(), browserClock);
     const why = e instanceof Error ? e.message : String(e);
-    return new Runtime(store, browserClock, browserIds(), { persistent: false, note: `The database worker could not start (${why}). Data is kept in memory only.` }, { pause });
+    return new Runtime(store, browserClock, browserIds(), { persistent: false, note: `The database worker could not start (${why}). Data is kept in memory only.` }, { pause }).init();
   }
 }
