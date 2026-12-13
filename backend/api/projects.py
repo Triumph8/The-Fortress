@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 @router.get("")
-def list_projects(status: Optional[str] = None, conn: sqlite3.Connection = Depends(get_conn)):
+def list_projects(status: Optional[str] = None, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     projects = list_rows(conn, "projects", "status = ?" if status else "", (status,) if status else ())
     counts = {
         r["project_id"]: (r["c"], r["k"]) for r in conn.execute(
@@ -28,22 +28,22 @@ def list_projects(status: Optional[str] = None, conn: sqlite3.Connection = Depen
 
 
 @router.post("", status_code=201)
-def create_project(body: ProjectCreate, conn: sqlite3.Connection = Depends(get_conn)):
+def create_project(body: ProjectCreate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return insert_row(conn, "projects", body.model_dump())
 
 
 @router.get("/{project_id}")
-def get_project(project_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def get_project(project_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return or_404(get_row(conn, "projects", project_id), "Project")
 
 
 @router.patch("/{project_id}")
-def update_project(project_id: int, body: ProjectUpdate, conn: sqlite3.Connection = Depends(get_conn)):
+def update_project(project_id: int, body: ProjectUpdate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return or_404(update_row(conn, "projects", project_id, changes(body)), "Project")
 
 
 @router.delete("/{project_id}", status_code=204)
-def delete_project(project_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def delete_project(project_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     or_404(get_row(conn, "projects", project_id), "Project")
     delete_row(conn, "projects", project_id)  # linked items are kept, unlinked
     return Response(status_code=204)

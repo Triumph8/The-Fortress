@@ -20,3 +20,12 @@ def client(app):
 def conn(app):
     with app.state.db.session() as c:
         yield c
+
+
+@pytest.fixture()
+def stub_llm():
+    """Base URL of a stand-in OpenAI-compatible server that supports streaming."""
+    from tests.llm_stub import start_stub
+    server, url = start_stub()
+    yield url
+    server.shutdown()

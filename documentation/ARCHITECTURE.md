@@ -73,8 +73,13 @@ Deleting a conversation removes its messages (`CASCADE`).
 class AIProvider(ABC):
     def list_models(self) -> list[str]
     def chat(self, messages, model="", temperature=0.7) -> ChatResult
+    def stream(self, messages, model="", temperature=0.7) -> tuple[str, Iterator[str]]
     def health(self) -> dict
 ```
+
+`stream` returns the chosen model and an iterator of text pieces. Connection errors
+are raised before it returns. The default implementation calls `chat` and yields the
+whole reply at once, so a new provider only has to implement `chat`.
 
 The registry (`backend/providers/__init__.py`) maps a `kind` to a class. Built-in kinds
 are `lmstudio`, `openai_compatible` and `external`; all three use `OpenAICompatibleProvider`.
@@ -90,6 +95,35 @@ model the server reports. Nothing is hardcoded.
 If no provider is available, or the call fails, the user's message is still saved and
 the API returns a `notice` instead of an assistant message.
 
+## Streaming replies
+
+```
+browser ──POST /messages/stream──▶ begin_turn(): save user message, pick provider, build prompt, COMMIT
+        ◀── event: user ─────────  stream_turn(): generator running in a worker thread
+        ◀── event: meta ─────────     provider.stream() → SSE from LM Studio (stdlib urllib)
+        ◀── event: delta … ──────     each piece is forwarded as it arrives
+        ◀── event: done ─────────     reply saved with a fresh DB connection
+```
+
+* The request's own connection is committed and released before streaming starts.
+  The reply is saved through a new connection, because the stream outlives the request handler.
+* **Stop / disconnect:** Starlette cancels the stream but does not close the generator.
+  `ClosingStreamingResponse` (in `api/conversations.py`) always closes it. Closing it
+  saves the partial text and hangs up on the model server, so a laptop CPU stops
+  working on a reply nobody is reading.
+* If the model server fails part-way, the text received so far is saved, and a `notice` says so.
+* The browser reads the stream with `fetch` and a stream reader (`api.stream` in `js/api.js`),
+  and repaints at most once per animation frame.
+
+## Rendering replies
+
+`frontend/js/markdown.js` is a small Markdown renderer that builds DOM nodes with `h()`.
+It never builds HTML strings, so text from a model cannot inject markup. Links are
+allowed only for `http(s)` and open with `rel="noopener noreferrer"`. It tolerates
+incomplete input, so it can re-render on every streamed piece. A leading
+`<think>…</think>` block (from reasoning models) is shown folded. It is also stripped
+from the history sent back to the model, to save context.
+
 ## Prompt construction (`backend/chat.py`)
 
 1. The personality profile's system prompt (`personality/<name>.json`)
@@ -98,11 +132,22 @@ the API returns a `notice` instead of an assistant message.
 4. Active memories, each labelled with its origin
 5. The last *N* user/assistant messages (`context_message_limit`, default 20)
 
+## Request lifecycle and the database
+
+Every endpoint gets its connection from `Depends(get_conn, scope="function")`. The
+`scope` matters. With FastAPI's default (`"request"`), the code after `yield`, our
+commit, runs *after* the response is sent. A client could then be told "created" and
+not find the row on its very next request. A test (`test_every_endpoint_commits_before_responding`)
+enforces the scope on every route.
+
 ## Security posture
 
 * The server binds to localhost by default and has no authentication. Do not expose
   it to a network until authentication is added.
-* All user content is rendered with `textContent`, never `innerHTML`.
+* All user content is rendered with `textContent`, never `innerHTML`. Model replies go
+  through the DOM-building Markdown renderer described above.
+* Backup downloads and deletes accept only names matching `fortress-YYYYMMDD-HHMMSS.db`,
+  so paths cannot escape the backup folder.
 * SQL values always go through parameters. Table and column names come only from code.
 * Secrets come only from the environment. `.env`, `configuration/fortress.json` and the
   database are git-ignored.

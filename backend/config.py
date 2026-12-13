@@ -38,6 +38,11 @@ class Config:
     frontend_dir: Path = field(default_factory=lambda: ROOT / "frontend")
     personality_dir: Path = field(default_factory=lambda: ROOT / "personality")
     knowledge_dir: Path = field(default_factory=lambda: ROOT / "knowledge" / "documents")
+    backup_dir: Path | None = None  # default: a "backups" folder beside the database
+
+    def __post_init__(self) -> None:
+        if self.backup_dir is None:
+            self.backup_dir = Path(self.db_path).parent / "backups"
 
 
 def load_config(root: Path = ROOT) -> Config:
@@ -51,9 +56,15 @@ def load_config(root: Path = ROOT) -> Config:
         cfg.port = int(data.get("port", cfg.port))
         if data.get("db_path"):
             cfg.db_path = (root / data["db_path"]).resolve()
+            cfg.backup_dir = cfg.db_path.parent / "backups"
+        if data.get("backup_dir"):
+            cfg.backup_dir = (root / data["backup_dir"]).resolve()
 
     cfg.host = os.environ.get("FORTRESS_HOST", cfg.host)
     cfg.port = int(os.environ.get("FORTRESS_PORT", cfg.port))
     if os.environ.get("FORTRESS_DB_PATH"):
         cfg.db_path = Path(os.environ["FORTRESS_DB_PATH"]).resolve()
+        cfg.backup_dir = cfg.db_path.parent / "backups"
+    if os.environ.get("FORTRESS_BACKUP_DIR"):
+        cfg.backup_dir = Path(os.environ["FORTRESS_BACKUP_DIR"]).resolve()
     return cfg

@@ -85,3 +85,13 @@ class Database:
                 " VALUES (?, ?, ?, ?, ?)",
                 (agent["name"], agent["description"], agent["system_prompt"], ts, ts),
             )
+
+
+def backup_to(conn: sqlite3.Connection, target: Path) -> None:
+    """Consistent online copy using SQLite's backup API (safe while running)."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    dest = sqlite3.connect(target)
+    try:
+        conn.backup(dest)
+    finally:
+        dest.close()

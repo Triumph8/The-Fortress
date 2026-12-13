@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 @router.get("")
-def get_settings(conn: sqlite3.Connection = Depends(get_conn)):
+def get_settings(conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return settings_store.get_all(conn)
 
 
@@ -24,7 +24,7 @@ def personalities():
 
 
 @router.put("/{key}")
-def put_setting(key: str, body: SettingUpdate, conn: sqlite3.Connection = Depends(get_conn)):
+def put_setting(key: str, body: SettingUpdate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     if key == "active_provider_id" and body.value is not None:
         check_fk(conn, "ai_providers", body.value if isinstance(body.value, int) else -1, "Provider")
     try:

@@ -24,12 +24,12 @@ def kinds():
 
 
 @router.get("")
-def list_providers(conn: sqlite3.Connection = Depends(get_conn)):
+def list_providers(conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return list_rows(conn, "ai_providers", order="id ASC")
 
 
 @router.post("", status_code=201)
-def create_provider(body: ProviderCreate, conn: sqlite3.Connection = Depends(get_conn)):
+def create_provider(body: ProviderCreate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     _check_kind(body.kind)
     data = body.model_dump()
     data["enabled"] = int(data["enabled"])
@@ -37,13 +37,13 @@ def create_provider(body: ProviderCreate, conn: sqlite3.Connection = Depends(get
 
 
 @router.patch("/{provider_id}")
-def update_provider(provider_id: int, body: ProviderUpdate, conn: sqlite3.Connection = Depends(get_conn)):
+def update_provider(provider_id: int, body: ProviderUpdate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     _check_kind(body.kind)
     return or_404(update_row(conn, "ai_providers", provider_id, changes(body)), "Provider")
 
 
 @router.delete("/{provider_id}", status_code=204)
-def delete_provider(provider_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def delete_provider(provider_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     or_404(get_row(conn, "ai_providers", provider_id), "Provider")
     if settings_store.get(conn, "active_provider_id") == provider_id:
         settings_store.set_value(conn, "active_provider_id", None)
@@ -52,7 +52,7 @@ def delete_provider(provider_id: int, conn: sqlite3.Connection = Depends(get_con
 
 
 @router.post("/{provider_id}/test")
-def test_provider(provider_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def test_provider(provider_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     """Contact the provider and list its models. Network call: may take seconds."""
     row = or_404(get_row(conn, "ai_providers", provider_id), "Provider")
     try:

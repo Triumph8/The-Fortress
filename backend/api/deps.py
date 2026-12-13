@@ -10,6 +10,12 @@ from pydantic import BaseModel
 
 
 def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
+    """One connection per request, committed when the endpoint returns.
+
+    Always use as Depends(get_conn, scope="function"): with FastAPI's default
+    scope the commit would run *after* the response is sent, so the browser
+    could be told "saved" and then not find the row on its next request.
+    """
     with request.app.state.db.session() as conn:
         yield conn
 

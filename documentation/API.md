@@ -15,7 +15,37 @@ All bodies are JSON. `PATCH` endpoints accept any subset of fields.
 | POST | `/conversations` | `{title?, project_id?, agent_id?}` |
 | GET / PATCH / DELETE | `/conversations/{id}` | PATCH: `title, project_id, agent_id, archived` |
 | GET | `/conversations/{id}/messages` | Oldest first |
-| POST | `/conversations/{id}/messages` | `{content}` → `{user_message, assistant_message \| null, notice \| null}` |
+| POST | `/conversations/{id}/messages` | `{content}` → `{user_message, assistant_message \| null, notice \| null}`. Waits for the whole reply. |
+| POST | `/conversations/{id}/messages/stream` | `{content}` → server-sent events (see below). Used by the interface. |
+| GET | `/conversations/{id}/export?format=md\|json` | Download the conversation (default Markdown) |
+
+### Streaming events
+Each event is `event: <name>` plus `data: <json>`, in this order:
+
+| Event | Data | When |
+|---|---|---|
+| `user` | the saved user message | always first |
+| `meta` | `{provider, model}` | a provider is answering |
+| `delta` | `{text}` | each piece of the reply |
+| `notice` | `{message}` | no provider, provider unreachable, or failure part-way (partial text is kept) |
+| `done` | `{assistant_message \| null}` | always last |
+
+If the client disconnects (the Stop button), the server saves whatever text has
+arrived and closes its connection to the model server so it stops generating.
+
+## Search
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/search?q=…&limit=50` | Conversations whose title or messages contain `q` (case-insensitive, 2+ characters). Each result: `{conversation_id, title, updated_at, archived, match_count, matches:[{message_id, role, snippet, created_at}]}` (up to 3 matches). |
+
+## Backups and export
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/backups` | `[{name, size, created_at}]`, newest first |
+| POST | `/backups` | Make a consistent copy of the database now → `{name, size, folder}` |
+| GET | `/backups/{name}` | Download a backup |
+| DELETE | `/backups/{name}` | Delete a backup |
+| GET | `/export` | Every table as one JSON file (no secrets are stored, so none are exported) |
 
 ## Projects
 | Method | Path | Notes |

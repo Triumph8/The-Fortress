@@ -13,6 +13,7 @@ configuration/fortress.json
 database/*.db
 database/*.db-wal
 database/*.db-shm
+database/backups/
 knowledge/documents/*
 !knowledge/documents/.gitkeep
 

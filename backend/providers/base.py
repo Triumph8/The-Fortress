@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterator
 
 
 class ProviderError(Exception):
@@ -62,6 +62,18 @@ class AIProvider(ABC):
         self, messages: list[dict[str, str]], model: str = "", temperature: float = 0.7
     ) -> ChatResult:
         """Send an OpenAI-style message list and return the assistant reply."""
+
+    def stream(
+        self, messages: list[dict[str, str]], model: str = "", temperature: float = 0.7
+    ) -> tuple[str, Iterator[str]]:
+        """Return (model_id, iterator of text pieces).
+
+        Connection errors must be raised here, before the iterator is returned,
+        so callers can report them cleanly. The default implementation falls
+        back to `chat` and yields the whole reply as one piece.
+        """
+        result = self.chat(messages, model=model, temperature=temperature)
+        return result.model, iter([result.content])
 
     def health(self) -> dict[str, Any]:
         try:

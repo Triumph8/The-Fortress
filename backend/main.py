@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import APP_NAME, __version__
-from .api import agents, conversations, health, knowledge, memories, projects, providers, settings
+from .api import agents, conversations, data, health, knowledge, memories, projects, providers, settings
 from .config import Config, load_config
 from .db import Database
 
@@ -22,7 +22,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.config = config
     app.state.db = db
 
-    for module in (health, conversations, projects, knowledge, memories, agents, settings, providers):
+    for module in (health, conversations, projects, knowledge, memories, agents, settings, providers, data):
         app.include_router(module.router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

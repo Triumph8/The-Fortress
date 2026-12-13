@@ -17,12 +17,12 @@ def _name_taken(conn: sqlite3.Connection, name: str, exclude_id: int | None = No
 
 
 @router.get("")
-def list_agents(conn: sqlite3.Connection = Depends(get_conn)):
+def list_agents(conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return list_rows(conn, "agents", order="id ASC")
 
 
 @router.post("", status_code=201)
-def create_agent(body: AgentCreate, conn: sqlite3.Connection = Depends(get_conn)):
+def create_agent(body: AgentCreate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     check_fk(conn, "ai_providers", body.provider_id, "Provider")
     if _name_taken(conn, body.name):
         raise HTTPException(status_code=409, detail="An agent with that name already exists")
@@ -32,12 +32,12 @@ def create_agent(body: AgentCreate, conn: sqlite3.Connection = Depends(get_conn)
 
 
 @router.get("/{agent_id}")
-def get_agent(agent_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def get_agent(agent_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     return or_404(get_row(conn, "agents", agent_id), "Agent")
 
 
 @router.patch("/{agent_id}")
-def update_agent(agent_id: int, body: AgentUpdate, conn: sqlite3.Connection = Depends(get_conn)):
+def update_agent(agent_id: int, body: AgentUpdate, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     check_fk(conn, "ai_providers", body.provider_id, "Provider")
     if body.name and _name_taken(conn, body.name, agent_id):
         raise HTTPException(status_code=409, detail="An agent with that name already exists")
@@ -45,7 +45,7 @@ def update_agent(agent_id: int, body: AgentUpdate, conn: sqlite3.Connection = De
 
 
 @router.delete("/{agent_id}", status_code=204)
-def delete_agent(agent_id: int, conn: sqlite3.Connection = Depends(get_conn)):
+def delete_agent(agent_id: int, conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     or_404(get_row(conn, "agents", agent_id), "Agent")
     delete_row(conn, "agents", agent_id)
     return Response(status_code=204)

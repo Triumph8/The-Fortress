@@ -81,3 +81,26 @@ def test_settings_validation(client):
 def test_personalities_listed(client):
     names = [p["name"] for p in client.get("/api/settings/personalities").json()]
     assert "default" in names
+
+
+def test_every_endpoint_commits_before_responding():
+    """get_conn must use scope="function" so data is committed before the client hears back."""
+    from fastapi.routing import APIRoute
+
+    from backend.api import agents, conversations, data, health, knowledge, memories, projects, providers, settings
+    from backend.api.deps import get_conn
+
+    def walk(dependant):
+        for sub in dependant.dependencies:
+            yield sub
+            yield from walk(sub)
+
+    checked = 0
+    for module in (agents, conversations, data, health, knowledge, memories, projects, providers, settings):
+        for route in module.router.routes:
+            if isinstance(route, APIRoute):
+                for dep in walk(route.dependant):
+                    if dep.call is get_conn:
+                        assert dep.scope == "function", f"{route.path} uses get_conn without scope='function'"
+                        checked += 1
+    assert checked > 30

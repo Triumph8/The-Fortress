@@ -1,7 +1,7 @@
 /* The six sections of the interface. Each view: { title, sub, flush?, render(root, actions) }. */
 "use strict";
 
-const state = { conversationId: null, health: null };
+const state = { conversationId: null, health: null, highlightId: null };
 
 const btn = (label, onclick, cls = "") => h("button", { class: `btn ${cls}`, type: "button", onclick }, label);
 const tagFor = (text, cls = "") => h("span", { class: `tag ${cls}` }, text);
@@ -13,38 +13,45 @@ const CommandView = {
   title: "Command",
   sub: "Converse with The Fortress",
   flush: true,
+  query: "",
+  active: null,   // the reply being streamed: { conversationId, controller, text, model, node, paint }
 
   async render(root) {
     const [conversations, agents, health] = await Promise.all([
       api.get("/conversations"), api.get("/agents"), api.get("/health"),
     ]);
     state.health = health;
+    this.root = root;
     const enabledAgents = agents.filter(a => a.enabled);
     if (state.conversationId && !conversations.some(c => c.id === state.conversationId)) state.conversationId = null;
 
     const list = h("div", { class: "threads-list" });
+    const search = h("input", { type: "search", class: "thread-search", placeholder: "Search conversations…",
+                                "aria-label": "Search conversations", value: this.query });
     const messages = h("div", { class: "messages" });
     const noticeBox = h("div");
     const headTitle = h("div", { class: "title" });
     const agentSelect = h("select", { title: "Agent for this conversation", "aria-label": "Agent" },
       h("option", { value: "" }, "No agent"),
       enabledAgents.map(a => h("option", { value: String(a.id) }, a.name)));
-    const deleteBtn = btn("Delete", () => this.remove(root), "small ghost danger");
-    const renameBtn = btn("Rename", () => this.rename(root), "small ghost");
+    const deleteBtn = btn("Delete", () => this.remove(), "small ghost danger");
+    const renameBtn = btn("Rename", () => this.rename(), "small ghost");
+    const exportBtn = btn("Export", () => download(`/conversations/${state.conversationId}/export?format=md`), "small ghost");
+    exportBtn.title = "Download this conversation as Markdown";
     const input = h("textarea", { placeholder: "Speak to the Fortress…  (Enter to send, Shift+Enter for a new line)", rows: 2, "aria-label": "Message" });
-    const send = btn("Send", () => this.send(root), "primary");
-    this.el = { list, messages, noticeBox, headTitle, agentSelect, input, send, deleteBtn, renameBtn };
+    const send = btn("Send", () => (this.isStreamingHere() ? this.stop() : this.send()), "primary");
+    this.el = { list, search, messages, noticeBox, headTitle, agentSelect, input, send, deleteBtn, renameBtn, exportBtn };
 
-    for (const c of conversations) {
-      list.append(h("button", {
-        class: "thread" + (c.id === state.conversationId ? " active" : ""), type: "button",
-        onclick: () => { state.conversationId = c.id; this.render(root); },
-      }, h("span", { class: "t" }, c.title), h("span", { class: "d" }, fmtDate(c.updated_at))));
-    }
-    if (!conversations.length) list.append(h("div", { class: "empty" }, "No conversations yet."));
-
+    let searchTimer;
+    search.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { this.query = search.value.trim(); this.refreshList(); }, 250);
+    });
+    search.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { search.value = ""; this.query = ""; this.refreshList(); }
+    });
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(root); }
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!this.active) this.send(); }
     });
     input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; });
     agentSelect.addEventListener("change", () => {
@@ -55,12 +62,17 @@ const CommandView = {
 
     root.replaceChildren(h("div", { class: "command" },
       h("div", { class: "threads" },
-        h("div", { class: "threads-head" }, btn("+ New conversation", () => { state.conversationId = null; this.render(root); }, "primary")),
+        h("div", { class: "threads-head" },
+          btn("+ New conversation", () => { state.conversationId = null; this.render(root); }, "primary"),
+          search),
         list),
       h("div", { class: "chat" },
-        h("div", { class: "chat-head" }, headTitle, agentSelect, renameBtn, deleteBtn),
+        h("div", { class: "chat-head" }, headTitle, agentSelect, exportBtn, renameBtn, deleteBtn),
         noticeBox, messages,
         h("div", { class: "composer" }, input, send))));
+
+    this.renderList(conversations);
+    if (this.query) await this.refreshList();
 
     if (!health.ai_provider.configured) {
       this.notice("No AI provider connected. Conversations are still saved — connect LM Studio in Settings when ready.");
@@ -73,13 +85,72 @@ const CommandView = {
       const msgs = await api.get(`/conversations/${current.id}/messages`);
       msgs.forEach(m => this.addMessage(m));
       if (!msgs.length) this.welcome();
+      if (this.isStreamingHere() && this.active.paint) {
+        // A reply is still arriving for this conversation: show it live again.
+        this.active.node = this.addMessage({ role: "assistant", content: "" }, "streaming");
+        this.active.paint();
+      }
+      this.highlight();
     } else {
       headTitle.textContent = "New conversation";
       agentSelect.value = enabledAgents[0] ? String(enabledAgents[0].id) : "";
-      deleteBtn.disabled = renameBtn.disabled = true;
+      deleteBtn.disabled = renameBtn.disabled = exportBtn.disabled = true;
       this.welcome();
     }
+    this.syncSendButton();
     input.focus();
+  },
+
+  isStreamingHere() {
+    return !!this.active && this.active.conversationId === state.conversationId;
+  },
+
+  syncSendButton() {
+    const { send } = this.el;
+    const here = this.isStreamingHere();
+    send.textContent = here ? "Stop" : "Send";
+    send.classList.toggle("danger", here);
+    send.disabled = !here && !!this.active;   // one reply at a time
+    send.title = here ? "Stop the reply (what has arrived is kept)" : this.active ? "Waiting for another reply to finish" : "";
+  },
+
+  threadButton(c) {
+    return h("button", {
+      class: "thread" + (c.id === state.conversationId ? " active" : ""), type: "button",
+      onclick: () => { state.conversationId = c.id; this.render(this.root); },
+    }, h("span", { class: "t" }, c.title), h("span", { class: "d" }, fmtDate(c.updated_at)));
+  },
+
+  renderList(conversations) {
+    this.el.list.replaceChildren(...conversations.map(c => this.threadButton(c)));
+    if (!conversations.length) this.el.list.append(h("div", { class: "empty" }, "No conversations yet."));
+  },
+
+  async refreshList() {
+    if (this.query.length < 2) return this.renderList(await api.get("/conversations"));
+    const { results } = await api.get(`/search?q=${encodeURIComponent(this.query)}`);
+    this.el.list.replaceChildren(...results.map(r => h("button", {
+      class: "thread result" + (r.conversation_id === state.conversationId ? " active" : ""), type: "button",
+      onclick: () => {
+        state.conversationId = r.conversation_id;
+        state.highlightId = r.matches.length ? r.matches[0].message_id : null;
+        this.render(this.root);
+      },
+    },
+      h("span", { class: "t" }, r.title),
+      h("span", { class: "d" }, r.match_count ? `${r.match_count} match${r.match_count > 1 ? "es" : ""}` : "title"),
+      r.matches.map(m => h("span", { class: "snip" }, (m.role === "user" ? "You: " : "") + m.snippet)))));
+    if (!results.length) this.el.list.append(h("div", { class: "empty" }, `Nothing found for “${this.query}”.`));
+  },
+
+  highlight() {
+    if (!state.highlightId) return;
+    const node = this.el.messages.querySelector(`[data-id="${state.highlightId}"]`);
+    state.highlightId = null;
+    if (!node) return;
+    node.scrollIntoView({ block: "center" });
+    node.classList.add("flash");
+    setTimeout(() => node.classList.remove("flash"), 2400);
   },
 
   welcome() {
@@ -93,73 +164,129 @@ const CommandView = {
     this.el.noticeBox.replaceChildren(text ? h("div", { class: "notice" }, text) : "");
   },
 
+  setBody(node, role, content) {
+    const body = node.querySelector(".body");
+    if (role === "assistant") body.replaceChildren(...Markdown.render(content));
+    else body.textContent = content;
+  },
+
   addMessage(m, extraClass = "") {
     const welcome = this.el.messages.querySelector(".welcome");
     if (welcome) welcome.remove();
     const who = m.role === "user" ? ((window.fortressSettings || {}).user_display_name || "You") : "Fortress";
-    const node = h("div", { class: `msg ${m.role} ${extraClass}` },
+    const node = h("div", { class: `msg ${m.role} ${extraClass}`, "data-id": m.id },
       h("div", { class: "who" }, who),
-      h("div", { class: "body" }, m.content),
-      m.model ? h("div", { class: "model" }, `${m.provider} · ${m.model}`) : null);
+      h("div", { class: "body" + (m.role === "assistant" ? " md" : "") }),
+      h("div", { class: "model" }, m.model ? `${m.provider} · ${m.model}` : ""));
+    this.setBody(node, m.role, m.content);
     this.el.messages.append(node);
     this.el.messages.scrollTop = this.el.messages.scrollHeight;
     return node;
   },
 
-  async send(root) {
-    const { input, send, agentSelect } = this.el;
+  async send() {
+    const { input, agentSelect } = this.el;
     const content = input.value.trim();
-    if (!content || send.disabled) return;
-    send.disabled = true;
+    if (!content || this.active) return;
+
+    const active = { conversationId: null, controller: new AbortController(), text: "", model: "", node: null, queued: false, paint: null };
+    this.active = active;
+    this.syncSendButton();
     try {
       if (!state.conversationId) {
         const conv = await api.post("/conversations", { agent_id: agentSelect.value ? Number(agentSelect.value) : null });
         state.conversationId = conv.id;
       }
+      active.conversationId = state.conversationId;
+      this.syncSendButton();
       input.value = "";
       input.style.height = "auto";
+      this.notice(null);
       this.addMessage({ role: "user", content });
-      const thinking = state.health && state.health.ai_provider.configured
-        ? this.addMessage({ role: "assistant", content: "Consulting the crystals" }, "thinking") : null;
+      const live = state.health && state.health.ai_provider.configured;
+      active.node = live ? this.addMessage({ role: "assistant", content: "" }, "streaming") : null;
 
-      const result = await api.post(`/conversations/${state.conversationId}/messages`, { content });
-      if (thinking) thinking.remove();
-      if (result.assistant_message) this.addMessage(result.assistant_message);
-      this.notice(result.notice);
-      // refresh the thread list (title / ordering) without re-rendering messages
-      const conversations = await api.get("/conversations");
-      const current = conversations.find(c => c.id === state.conversationId);
-      if (current) this.el.headTitle.textContent = current.title;
-      this.el.deleteBtn.disabled = this.el.renameBtn.disabled = false;
-      this.el.list.replaceChildren(...conversations.map(c => h("button", {
-        class: "thread" + (c.id === state.conversationId ? " active" : ""), type: "button",
-        onclick: () => { state.conversationId = c.id; this.render(root); },
-      }, h("span", { class: "t" }, c.title), h("span", { class: "d" }, fmtDate(c.updated_at)))));
+      // The view may be re-rendered mid-reply, so always look up the current elements.
+      active.paint = () => {
+        active.queued = false;
+        if (!active.node || !active.node.isConnected) return;
+        const box = this.el.messages;
+        const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        this.setBody(active.node, "assistant", active.text);
+        active.node.querySelector(".model").textContent = [active.model, active.stopped && "stopped"].filter(Boolean).join(" · ");
+        if (atBottom) box.scrollTop = box.scrollHeight;
+      };
+      const schedule = () => { if (!active.queued) { active.queued = true; requestAnimationFrame(active.paint); } };
+
+      let finalMessage = null;
+      await api.stream(`/conversations/${active.conversationId}/messages/stream`, { content }, {
+        user: (m) => {
+          const userNode = [...this.el.messages.querySelectorAll(".msg.user:not([data-id])")].pop();
+          if (userNode) userNode.dataset.id = m.id;
+        },
+        meta: (d) => { active.model = `${d.provider} · ${d.model}`; schedule(); },
+        delta: (d) => { active.text += d.text; schedule(); },
+        notice: (d) => { if (active.conversationId === state.conversationId) this.notice(d.message); },
+        done: (d) => { finalMessage = d.assistant_message; },
+      }, active.controller.signal);
+
+      if (active.node && active.node.isConnected) {
+        if (finalMessage) {
+          active.text = finalMessage.content;
+          active.paint();
+          active.node.dataset.id = finalMessage.id;
+          active.node.classList.remove("streaming");
+        } else {
+          active.node.remove();
+        }
+      }
     } catch (err) {
-      toast(err.message, true);
-      const t = this.el.messages.querySelector(".thinking");
-      if (t) t.remove();
+      if (err.name === "AbortError") {
+        if (active.node && active.node.isConnected) {
+          active.node.classList.remove("streaming");
+          active.stopped = true;
+          if (active.text.trim()) active.paint();
+          else active.node.remove();
+        }
+      } else {
+        toast(err.message, true);
+        if (active.node && active.node.isConnected) active.node.remove();
+      }
     } finally {
-      send.disabled = false;
-      input.focus();
+      this.active = null;
+      if (this.el.input.isConnected) {
+        this.syncSendButton();
+        this.el.deleteBtn.disabled = this.el.renameBtn.disabled = this.el.exportBtn.disabled = !state.conversationId;
+        // titles and ordering may have changed
+        const conversations = await api.get("/conversations").catch(() => null);
+        const current = conversations && conversations.find(c => c.id === state.conversationId);
+        if (current) this.el.headTitle.textContent = current.title;
+        if (conversations && this.query.length < 2) this.renderList(conversations);
+        this.el.input.focus();
+      }
     }
   },
 
-  rename(root) {
+  stop() {
+    if (this.active) this.active.controller.abort();
+  },
+
+  rename() {
     const id = state.conversationId;
     openForm({
       title: "Rename conversation",
       fields: [{ name: "title", label: "Title", required: true }],
       values: { title: this.el.headTitle.textContent },
-      onSubmit: async (d) => { await api.patch(`/conversations/${id}`, d); this.render(root); },
+      onSubmit: async (d) => { await api.patch(`/conversations/${id}`, d); this.render(this.root); },
     });
   },
 
-  async remove(root) {
+  async remove() {
     if (!state.conversationId || !confirmAction("Delete this conversation and all its messages? This cannot be undone.")) return;
+    if (this.isStreamingHere()) this.stop();
     await attempt(() => api.del(`/conversations/${state.conversationId}`), "Conversation deleted");
     state.conversationId = null;
-    this.render(root);
+    this.render(this.root);
   },
 };
 
@@ -523,7 +650,39 @@ const SettingsView = {
         h("span", {}, `schema v${health.database.schema_version}`),
         h("a", { href: "/api/docs", target: "_blank", rel: "noopener" }, "API documentation")));
 
-    root.replaceChildren(h("div", { class: "stack" }, general, providersPanel, about));
+    root.replaceChildren(h("div", { class: "stack" }, general, providersPanel, await this.dataPanel(), about));
+  },
+
+  async dataPanel() {
+    const backups = await api.get("/backups");
+    const size = (n) => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const list = backups.length
+      ? h("div", { class: "backup-list" }, backups.map(b => h("div", { class: "backup-row" },
+          h("span", { style: "font-family:var(--font-mono)" }, b.name),
+          h("span", { class: "muted" }, `${size(b.size)} · ${fmtDate(b.created_at)}`),
+          h("span", { class: "row-actions" },
+            btn("Download", () => download(`/backups/${encodeURIComponent(b.name)}`), "small ghost"),
+            btn("Delete", async () => {
+              if (!confirmAction(`Delete backup ${b.name}? This cannot be undone.`)) return;
+              await attempt(() => api.del(`/backups/${encodeURIComponent(b.name)}`), "Backup deleted");
+              App.show("settings");
+            }, "small ghost danger")))))
+      : h("div", { class: "muted" }, "No backups yet.");
+    return h("div", { class: "panel" },
+      h("h2", { class: "section-label" }, "Your data"),
+      h("p", { class: "md", style: "margin:0 0 12px;color:var(--muted)" },
+        "Everything lives in one SQLite file on this machine. A backup is a complete copy of it, saved to the backups folder " +
+        "beside the database (set ", h("code", {}, "FORTRESS_BACKUP_DIR"), " in .env to put it elsewhere, e.g. your external drive). " +
+        "To restore, stop the Fortress and copy a backup over ", h("code", {}, "database/fortress.db"), "."),
+      h("div", { class: "row-actions", style: "margin-bottom:12px" },
+        btn("Back up now", async (e) => {
+          e.target.disabled = true;
+          const r = await attempt(() => api.post("/backups"));
+          e.target.disabled = false;
+          if (r) { toast(`Saved ${r.name}`); App.show("settings"); }
+        }, "small primary"),
+        btn("Export everything (JSON)", () => download("/export"), "small")),
+      list);
   },
 
   editProvider(p = null) {

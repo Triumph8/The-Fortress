@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api", tags=["health"])
 
 
 @router.get("/health")
-def health(conn: sqlite3.Connection = Depends(get_conn)):
+def health(conn: sqlite3.Connection = Depends(get_conn, scope="function")):
     db_ok = conn.execute("SELECT 1").fetchone()[0] == 1
     version = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
     active_id = settings_store.get(conn, "active_provider_id")
