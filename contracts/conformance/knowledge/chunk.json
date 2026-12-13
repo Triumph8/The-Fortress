@@ -1,0 +1,143 @@
+[
+  {
+    "name": "paragraphs packed; pages tracked",
+    "input": {
+      "blocks": [
+        {
+          "text": "Alpha beta.\n\nGamma delta.",
+          "page": 1,
+          "heading": ""
+        },
+        {
+          "text": "Epsilon zeta.",
+          "page": 2,
+          "heading": ""
+        }
+      ],
+      "maxChars": 30,
+      "overlapChars": 0
+    },
+    "expected": [
+      {
+        "ordinal": 0,
+        "text": "Alpha beta.\n\nGamma delta.",
+        "heading": "",
+        "page_start": 1,
+        "page_end": 1
+      },
+      {
+        "ordinal": 1,
+        "text": "Epsilon zeta.",
+        "heading": "",
+        "page_start": 2,
+        "page_end": 2
+      }
+    ]
+  },
+  {
+    "name": "long paragraph split into sentences, with overlap",
+    "input": {
+      "blocks": [
+        {
+          "text": "Aa bb. Cc dd. Ee ff. Gg hh. Ii jj.",
+          "page": null,
+          "heading": ""
+        }
+      ],
+      "maxChars": 20,
+      "overlapChars": 7
+    },
+    "expected": [
+      {
+        "ordinal": 0,
+        "text": "Aa bb. Cc dd. Ee ff.",
+        "heading": "",
+        "page_start": null,
+        "page_end": null
+      },
+      {
+        "ordinal": 1,
+        "text": "Ee ff. Gg hh. Ii jj.",
+        "heading": "",
+        "page_start": null,
+        "page_end": null
+      }
+    ]
+  },
+  {
+    "name": "heading change closes a chunk; words and unbroken text hard-split",
+    "input": {
+      "blocks": [
+        {
+          "text": "Intro text.",
+          "page": null,
+          "heading": "Part 1"
+        },
+        {
+          "text": "abcdefghijklmnopqrstuvwxyz",
+          "page": null,
+          "heading": "Part 2"
+        }
+      ],
+      "maxChars": 10,
+      "overlapChars": 0
+    },
+    "expected": [
+      {
+        "ordinal": 0,
+        "text": "Intro",
+        "heading": "Part 1",
+        "page_start": null,
+        "page_end": null
+      },
+      {
+        "ordinal": 1,
+        "text": "text.",
+        "heading": "Part 1",
+        "page_start": null,
+        "page_end": null
+      },
+      {
+        "ordinal": 2,
+        "text": "abcdefghij",
+        "heading": "Part 2",
+        "page_start": null,
+        "page_end": null
+      },
+      {
+        "ordinal": 3,
+        "text": "klmnopqrst",
+        "heading": "Part 2",
+        "page_start": null,
+        "page_end": null
+      },
+      {
+        "ordinal": 4,
+        "text": "uvwxyz",
+        "heading": "Part 2",
+        "page_start": null,
+        "page_end": null
+      }
+    ]
+  },
+  {
+    "name": "no text gives no chunks",
+    "input": {
+      "blocks": [
+        {
+          "text": "  \n\n \t",
+          "page": null,
+          "heading": ""
+        },
+        {
+          "text": "",
+          "page": null,
+          "heading": ""
+        }
+      ],
+      "maxChars": 100,
+      "overlapChars": 10
+    },
+    "expected": []
+  }
+]

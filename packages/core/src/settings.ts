@@ -9,6 +9,9 @@ export const SETTINGS: Record<string, { kind: Kind; default: unknown; maxLength?
   user_display_name: { kind: "string", default: "", maxLength: 100 },
   default_provider_id: { kind: "string-or-null", default: null },
   reduce_motion: { kind: "boolean", default: false },
+  active_personality_id: { kind: "string-or-null", default: null }, // null = the default core personality
+  embedding_provider_id: { kind: "string-or-null", default: null }, // null = semantic search off
+  library_seeded: { kind: "boolean", default: false }, // the initial collections were created once
   [NETWORK_SETTINGS.localNetwork]: { kind: "boolean", default: false },
   [NETWORK_SETTINGS.internet]: { kind: "boolean", default: false },
 };

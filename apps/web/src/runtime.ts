@@ -85,13 +85,13 @@ export class Runtime {
 
   async exportBundle(): Promise<Uint8Array> {
     const data = await this.store.exportData();
-    await this.audit("data", { action: "export", counts: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length])) });
+    await this.audit("data", { action: "export", counts: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length])) });
     return zipBundle(buildBundle(data, APP_VERSION, this.now()));
   }
 
   async readBundle(bytes: Uint8Array): Promise<ParseResult> {
     const files = unzipBundle(bytes);
-    return parseBundle(files, { conversationIds: await this.store.conversationIds(), messageIds: await this.store.messageIds() });
+    return parseBundle(files, await this.store.knownIds());
   }
 
   async importBundle(data: BundleData, strategy: MergeStrategy) {

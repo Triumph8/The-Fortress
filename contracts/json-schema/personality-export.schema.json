@@ -1,0 +1,28 @@
+{
+  "$id": "fortress/personality-export",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "kind",
+    "document"
+  ],
+  "properties": {
+    "format": {
+      "const": "fortress-personality-export"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "core",
+        "agent"
+      ]
+    },
+    "document": {
+      "type": "object"
+    }
+  }
+}

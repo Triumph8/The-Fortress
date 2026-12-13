@@ -24,6 +24,9 @@ To keep long test strings readable, any JSON value of the form
 `prefix` followed by `fill` repeated until the string is exactly `length` UTF-16
 code units long. Example: `{ "$pad": ["h0-", "x", 6] }` → `"h0-xxx"`.
 
+In bundle vectors, a file whose name starts with `originals/` is given as `{ "$bytes": [..] }`:
+an array of byte values that must be turned into the file's bytes before the case runs.
+
 ### Clocks and IDs
 
 Where a case needs the current time it gives `"now"`; where it needs new IDs it gives

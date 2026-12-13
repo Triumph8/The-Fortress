@@ -1,0 +1,203 @@
+[
+  {
+    "name": "conversation A, agent X, project garden",
+    "input": {
+      "memories": [
+        {
+          "id": "m1",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:01.000Z",
+          "scope": "long_term",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m2",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:02.000Z",
+          "scope": "preference",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m3",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:03.000Z",
+          "scope": "working",
+          "conversation_id": "A",
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m4",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:04.000Z",
+          "scope": "working",
+          "conversation_id": "B",
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m5",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:05.000Z",
+          "scope": "agent",
+          "conversation_id": null,
+          "agent_id": "X",
+          "project": ""
+        },
+        {
+          "id": "m6",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:06.000Z",
+          "scope": "project",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": "garden"
+        },
+        {
+          "id": "m7",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:07.000Z",
+          "scope": "project",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m8",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:08.000Z"
+        }
+      ],
+      "context": {
+        "conversationId": "A",
+        "agentId": "X",
+        "project": "garden"
+      }
+    },
+    "expected": [
+      "m8",
+      "m6",
+      "m5",
+      "m3",
+      "m2",
+      "m1"
+    ]
+  },
+  {
+    "name": "no context: long-term and preferences only (missing scope = long_term)",
+    "input": {
+      "memories": [
+        {
+          "id": "m1",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:01.000Z",
+          "scope": "long_term",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m2",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:02.000Z",
+          "scope": "preference",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m3",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:03.000Z",
+          "scope": "working",
+          "conversation_id": "A",
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m4",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:04.000Z",
+          "scope": "working",
+          "conversation_id": "B",
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m5",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:05.000Z",
+          "scope": "agent",
+          "conversation_id": null,
+          "agent_id": "X",
+          "project": ""
+        },
+        {
+          "id": "m6",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:06.000Z",
+          "scope": "project",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": "garden"
+        },
+        {
+          "id": "m7",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:07.000Z",
+          "scope": "project",
+          "conversation_id": null,
+          "agent_id": null,
+          "project": ""
+        },
+        {
+          "id": "m8",
+          "origin": "user_stated",
+          "review_status": "confirmed",
+          "status": "active",
+          "updated_at": "2026-01-01T00:00:08.000Z"
+        }
+      ],
+      "context": {}
+    },
+    "expected": [
+      "m8",
+      "m2",
+      "m1"
+    ]
+  }
+]

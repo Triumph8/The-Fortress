@@ -1,7 +1,7 @@
 /* Memory rules (contracts/memory-spec.md). Nothing here creates memories on its own. */
 
 import type { IdGenerator } from "./ids.ts";
-import type { Clock, Memory, MemoryOrigin } from "./types.ts";
+import type { Clock, Memory, MemoryOrigin, MemoryScope } from "./types.ts";
 import { isoFromMs } from "./types.ts";
 
 export type MemoryErrorCode =
@@ -10,7 +10,8 @@ export type MemoryErrorCode =
   | "source-not-found"
   | "invalid-confidence"
   | "not-pending"
-  | "not-found";
+  | "not-found"
+  | "invalid-scope";
 
 export class MemoryError extends Error {
   constructor(readonly code: MemoryErrorCode) {
@@ -27,6 +28,14 @@ export interface MemoryRepository {
   deleteMemory(id: string): Promise<void>;
   messageExists(id: string): Promise<boolean>;
   documentExists(id: string): Promise<boolean>;
+}
+
+/* Where a memory applies (memory-spec § Scopes). */
+export interface MemoryPlacement {
+  scope: MemoryScope;
+  conversationId?: string | null;
+  agentId?: string | null;
+  project?: string;
 }
 
 export interface MemorySource {
@@ -63,6 +72,10 @@ export class MemoryService {
       created_at: now,
       updated_at: now,
       reviewed_at: null,
+      scope: "long_term",
+      conversation_id: null,
+      agent_id: null,
+      project: "",
       ...fields,
     };
     await this.repo.insertMemory(m);
@@ -78,9 +91,17 @@ export class MemoryService {
     if (source.documentId && !(await this.repo.documentExists(source.documentId))) throw new MemoryError("source-not-found");
   }
 
-  addStated(content: string, category = ""): Promise<Memory> {
+  async addStated(content: string, category = "", placement?: MemoryPlacement): Promise<Memory> {
     const c = this.clean(content);
-    return this.create({ content: c, category: category.trim(), origin: "user_stated", review_status: "confirmed", reviewed_at: this.now() });
+    return this.create({
+      content: c, category: category.trim(), origin: "user_stated", review_status: "confirmed", reviewed_at: this.now(),
+      ...(placement ? placementFields(placement) : {}),
+    });
+  }
+
+  /* Move a memory to another scope (e.g. promote working memory to long-term). */
+  async place(id: string, placement: MemoryPlacement) {
+    return this.save(await this.load(id), placementFields(placement));
   }
 
   async proposeInferred(content: string, source: MemorySource, confidence?: number | null): Promise<Memory> {
@@ -164,12 +185,63 @@ export class MemoryService {
   }
 }
 
+/* The fields a scope needs; anything else is cleared so a memory has one clear place. */
+export function placementFields(p: MemoryPlacement): Pick<Memory, "scope" | "conversation_id" | "agent_id" | "project"> {
+  const base = { scope: p.scope, conversation_id: null, agent_id: null, project: "" };
+  switch (p.scope) {
+    case "long_term":
+    case "preference":
+      return base;
+    case "working":
+      if (!p.conversationId) throw new MemoryError("invalid-scope");
+      return { ...base, conversation_id: p.conversationId };
+    case "agent":
+      if (!p.agentId) throw new MemoryError("invalid-scope");
+      return { ...base, agent_id: p.agentId };
+    case "project": {
+      const project = (p.project ?? "").trim();
+      if (!project) throw new MemoryError("invalid-scope");
+      return { ...base, project };
+    }
+    default:
+      throw new MemoryError("invalid-scope");
+  }
+}
+
+export interface MemoryContext {
+  conversationId?: string | null;
+  agentId?: string | null;
+  project?: string | null;
+}
+
+type ScopedFields = Partial<Pick<Memory, "scope" | "conversation_id" | "agent_id" | "project">>;
+
+/* Does a memory belong in this context? A missing scope (bundle v1) is long-term. */
+export function inScope(m: ScopedFields, ctx: MemoryContext): boolean {
+  switch (m.scope ?? "long_term") {
+    case "long_term":
+    case "preference":
+      return true;
+    case "working":
+      return !!ctx.conversationId && m.conversation_id === ctx.conversationId;
+    case "agent":
+      return !!ctx.agentId && m.agent_id === ctx.agentId;
+    case "project":
+      return !!ctx.project && !!m.project && m.project === ctx.project;
+    default:
+      return false;
+  }
+}
+
 const ORIGIN_ORDER: Record<MemoryOrigin, number> = { user_stated: 0, imported: 1, inferred: 2, unverified: 3 };
 
 /* Which memories reach the model, in which order. */
-export function contextMemories<T extends Pick<Memory, "id" | "origin" | "review_status" | "status" | "updated_at">>(all: T[]): T[] {
+export function contextMemories<T extends Pick<Memory, "id" | "origin" | "review_status" | "status" | "updated_at"> & ScopedFields>(
+  all: T[],
+  context: MemoryContext = {},
+): T[] {
   return all
-    .filter((m) => m.status === "active" && m.review_status === "confirmed" && m.origin !== "unverified")
+    .filter((m) => m.status === "active" && m.review_status === "confirmed" && m.origin !== "unverified" && inScope(m, context))
     .sort((a, b) =>
       ORIGIN_ORDER[a.origin] - ORIGIN_ORDER[b.origin] ||
       (a.updated_at > b.updated_at ? -1 : a.updated_at < b.updated_at ? 1 : 0) ||

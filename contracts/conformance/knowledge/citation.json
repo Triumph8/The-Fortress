@@ -1,0 +1,46 @@
+[
+  {
+    "name": "title, author, single page",
+    "input": {
+      "title": "Mere Christianity",
+      "author": "C. S. Lewis",
+      "page_start": 12,
+      "page_end": 12,
+      "heading": ""
+    },
+    "expected": "Mere Christianity — C. S. Lewis, p. 12"
+  },
+  {
+    "name": "page range, heading ignored",
+    "input": {
+      "title": "Notes",
+      "author": "",
+      "page_start": 3,
+      "page_end": 5,
+      "heading": "Ch 1"
+    },
+    "expected": "Notes, pp. 3–5"
+  },
+  {
+    "name": "no pages: heading",
+    "input": {
+      "title": "Guide",
+      "author": "",
+      "page_start": null,
+      "page_end": null,
+      "heading": "Setup"
+    },
+    "expected": "Guide, § Setup"
+  },
+  {
+    "name": "no location",
+    "input": {
+      "title": "Plain",
+      "author": "Anon",
+      "page_start": null,
+      "page_end": null,
+      "heading": ""
+    },
+    "expected": "Plain — Anon"
+  }
+]

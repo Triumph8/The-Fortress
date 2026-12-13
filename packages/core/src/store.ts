@@ -1,16 +1,25 @@
 /* What core needs from persistent storage. storage-web implements it on SQLite in
    the browser; the iOS app will implement the same contract on SQLite with GRDB. */
 
-import type { BundleData, ImportCounts, MergeStrategy } from "./bundle.ts";
+import type { BundleData, ImportCounts, KnownIds, MergeStrategy } from "./bundle.ts";
+import type { KnowledgeRepository } from "./knowledge.ts";
 import type { MemoryRepository } from "./memory.ts";
-import type { AuditEvent, Conversation, Message, ProviderConfig, Settings } from "./types.ts";
+import type { PersonalityRepository } from "./personality.ts";
+import type { AuditEvent, Conversation, ConversationSettings, Message, ProviderConfig, Settings } from "./types.ts";
 
-export interface FortressStore extends MemoryRepository {
+export const DEFAULT_CONVERSATION_SETTINGS: Omit<ConversationSettings, "conversation_id"> = {
+  agent_id: null, project: "", knowledge_mode: "off", collection_ids: [],
+};
+
+export interface FortressStore extends MemoryRepository, PersonalityRepository, KnowledgeRepository {
   listConversations(): Promise<Conversation[]>; // newest updated first
   getConversation(id: string): Promise<Conversation | null>;
   insertConversation(c: Conversation): Promise<void>;
   updateConversation(id: string, changes: Partial<Pick<Conversation, "title" | "archived" | "updated_at">>): Promise<void>;
   deleteConversation(id: string): Promise<void>; // cascades to messages
+
+  getConversationSettings(id: string): Promise<ConversationSettings>; // defaults when none saved
+  putConversationSettings(s: ConversationSettings): Promise<void>;
 
   listMessages(conversationId: string): Promise<Message[]>; // oldest first
   insertMessage(m: Message): Promise<void>;
@@ -28,9 +37,8 @@ export interface FortressStore extends MemoryRepository {
   appendAudit(e: AuditEvent): Promise<void>;
   listAudit(limit: number): Promise<AuditEvent[]>; // newest first
 
-  exportData(): Promise<BundleData>;
-  conversationIds(): Promise<Set<string>>;
-  messageIds(): Promise<Set<string>>;
+  exportData(collectionId?: string): Promise<BundleData>; // a collection id exports only that collection
+  knownIds(): Promise<KnownIds>;
   importData(data: BundleData, strategy: MergeStrategy): Promise<ImportCounts>; // one transaction
   wipe(): Promise<void>; // delete all user data (keeps the schema)
 }

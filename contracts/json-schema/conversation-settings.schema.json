@@ -1,0 +1,43 @@
+{
+  "$id": "fortress/conversation-settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conversation_id",
+    "agent_id",
+    "project",
+    "knowledge_mode",
+    "collection_ids"
+  ],
+  "properties": {
+    "conversation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "agent_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "project": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "knowledge_mode": {
+      "enum": [
+        "off",
+        "all",
+        "collections"
+      ]
+    },
+    "collection_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    }
+  }
+}

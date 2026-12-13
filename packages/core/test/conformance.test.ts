@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  assemblePrompt, buildBundle, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
+  assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
   type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds,
 } from "../src/index.ts";
 
@@ -112,6 +112,33 @@ describe("memory-rules/context-memories", () => {
   it.each(cases("memory-rules", "context-memories.json").map((c) => [c.name, c] as const))("%s", (_n, c) => {
     expect(contextMemories(c.input.memories).map((m: any) => m.id)).toEqual(c.expected);
   });
+  it.each(cases("memory-rules", "context-memories-scopes.json").map((c) => [c.name, c] as const))("scopes: %s", (_n, c) => {
+    expect(contextMemories(c.input.memories, c.input.context).map((m: any) => m.id)).toEqual(c.expected);
+  });
+});
+
+describe("personality/compose", () => {
+  it.each(cases("personality", "compose.json").map((c) => [c.name, c] as const))("%s", (_n, c) => {
+    const r = composePersona(c.input.core, c.input.agent, c.input.domain);
+    expect({ system_prompt: r.system_prompt, agentInstructions: r.agentInstructions, guardrails: r.guardrails }).toEqual(c.expected);
+  });
+});
+
+describe("knowledge", () => {
+  it.each(cases("knowledge", "chunk.json").map((c) => [c.name, c] as const))("chunk: %s", (_n, c) => {
+    expect(chunkBlocks(c.input.blocks, { maxChars: c.input.maxChars, overlapChars: c.input.overlapChars })).toEqual(c.expected);
+  });
+  it.each(cases("knowledge", "fts-query.json").map((c) => [c.name, c] as const))("fts-query: %s", (_n, c) => {
+    expect(ftsQuery(c.input)).toBe(c.expected);
+  });
+  it.each(cases("knowledge", "rrf.json").map((c) => [c.name, c] as const))("rrf: %s", (_n, c) => {
+    const r = reciprocalRankFusion(c.input);
+    expect(r.map((f) => f.id)).toEqual(c.expected.map((e: [string, number]) => e[0]));
+    r.forEach((f, i) => expect(f.score).toBeCloseTo(c.expected[i][1], 6));
+  });
+  it.each(cases("knowledge", "citation.json").map((c) => [c.name, c] as const))("citation: %s", (_n, c) => {
+    expect(citationLabel(c.input)).toBe(c.expected);
+  });
 });
 
 describe("prompt-assembly", () => {
@@ -133,7 +160,7 @@ describe("export-import/parse-bundle", () => {
   const toFiles = (files: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(files).map(([name, v]) => [
       name,
-      typeof v === "string" ? v : name.endsWith(".jsonl") ? (v as unknown[]).map((r) => JSON.stringify(r)).join("\n") : JSON.stringify(v),
+      typeof v === "string" ? v : name.startsWith("originals/") ? new Uint8Array((v as { $bytes: number[] }).$bytes) : name.endsWith(".jsonl") ? (v as unknown[]).map((r) => JSON.stringify(r)).join("\n") : JSON.stringify(v),
     ]));
   it.each(cases("export-import", "parse-bundle.json").map((c) => [c.name, c] as const))("%s", (_n, c) => {
     const r = parseBundle(toFiles(c.input.files));
@@ -144,7 +171,9 @@ describe("export-import/parse-bundle", () => {
     }
     expect(r.ok, JSON.stringify(!r.ok && r.error)).toBe(true);
     if (!r.ok) return;
-    expect(Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, v.length]))).toEqual(c.expected.counts);
+    expect(Object.fromEntries(BUNDLE_TABLES.map((t) => [t, r.data[t].length]))).toEqual(c.expected.counts);
+    if (c.expected.originals) expect(Object.keys(r.data.originals)).toEqual(c.expected.originals);
+    if (c.expected.memoryScopes) expect(r.data.memories.map((m) => m.scope)).toEqual(c.expected.memoryScopes);
     expect(r.data.provider_configs.map((p) => p.enabled)).toEqual(c.expected.providerConfigsEnabled);
   });
 

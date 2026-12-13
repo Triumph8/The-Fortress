@@ -3,7 +3,9 @@
    and always save what arrived. */
 
 import type { IdGenerator } from "./ids.ts";
+import type { KnowledgeService, SearchHit, SearchResponse } from "./knowledge.ts";
 import { contextMemories } from "./memory.ts";
+import type { PersonalityService } from "./personality.ts";
 import { selectProvider } from "./policy.ts";
 import { assemblePrompt, type PromptReport } from "./prompt.ts";
 import type { CancelSignal, ModelInfo, ModelProvider, ProviderStatus } from "./provider.ts";
@@ -37,6 +39,7 @@ export type NoticeCode =
 export type ChatEvent =
   | { type: "user"; message: Message }
   | { type: "meta"; providerId: string; providerName: string; model: string; fallback: boolean; prompt: PromptReport }
+  | { type: "sources"; hits: SearchHit[]; semantic: SearchResponse["semantic"]; included: number }
   | { type: "delta"; text: string }
   | { type: "notice"; code: NoticeCode; message: string }
   | { type: "done"; message: Message | null };
@@ -48,7 +51,13 @@ export interface ConversationDeps {
   persona: Persona;
   /* All configured providers, already built from their configs. */
   providers: () => Promise<ProviderHandle[]>;
+  /* When present, the active personality (and the conversation's agent) replace `persona`. */
+  personalities?: PersonalityService;
+  /* When present, conversations with the library switched on retrieve reference passages. */
+  knowledge?: KnowledgeService;
 }
+
+const KNOWLEDGE_RESULTS = 6;
 
 const NOTICES: Record<"not-configured" | "policy-blocked" | "unavailable", string> = {
   "not-configured": "No AI provider is enabled. Your message was saved. Enable one in Settings → Providers.",
@@ -130,14 +139,33 @@ export class ConversationService {
     const modelInfo: ModelInfo = chosen.status.models.find((m) => m.id === preferredModel) ?? chosen.status.models[0]!;
     const model = preferredModel || modelInfo.id;
 
+    const cs = await store.getConversationSettings(conversationId);
+    const collections = cs.knowledge_mode === "collections" ? cs.collection_ids : undefined;
+    let domain: string | null = null;
+    if (collections?.length === 1) domain = (await store.getCollection(collections[0]!))?.name ?? null;
+    const persona = this.d.personalities
+      ? await this.d.personalities.compose(settings.active_personality_id as string | null, cs.agent_id, domain)
+      : { ...this.d.persona, agentInstructions: null };
+
+    let retrieved: SearchResponse | null = null;
+    if (this.d.knowledge && cs.knowledge_mode !== "off" && !(collections && collections.length === 0)) {
+      retrieved = await this.d.knowledge.search(text, collections ? { collectionIds: collections } : {}, KNOWLEDGE_RESULTS);
+      await this.d.knowledge.recordRetrieval(retrieved, { conversationId, messageId: userMessage.id });
+    }
+
     const prompt = assemblePrompt({
       budget: modelInfo.contextWindow,
-      persona: this.d.persona,
+      persona,
       userName: (settings.user_display_name as string) || undefined,
-      memories: contextMemories(await store.listMemories()),
+      agentInstructions: persona.agentInstructions ?? undefined,
+      memories: contextMemories(await store.listMemories(), { conversationId, agentId: cs.agent_id, project: cs.project }),
+      knowledge: retrieved?.hits.map((h) => ({ citation: h.citation, text: h.chunk.text })) ?? [],
       history,
       current: text,
     });
+    if (retrieved) {
+      yield { type: "sources", hits: retrieved.hits, semantic: retrieved.semantic, included: retrieved.hits.length - prompt.report.dropped.knowledge };
+    }
     if (!prompt.ok) {
       yield { type: "notice", code: "context-overflow", message: `Your message is too long for ${model} (context of about ${modelInfo.contextWindow} tokens). It was saved, but not sent.` };
       yield { type: "done", message: null };

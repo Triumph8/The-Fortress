@@ -73,9 +73,17 @@
       "counts": {
         "conversations": 1,
         "messages": 2,
+        "personalities": 0,
+        "personality_versions": 0,
         "memories": 0,
         "provider_configs": 1,
-        "settings": 1
+        "settings": 1,
+        "collections": 0,
+        "documents": 0,
+        "chunks": 0,
+        "source_notes": 0,
+        "retrieval_events": 0,
+        "conversation_settings": 0
       },
       "providerConfigsEnabled": [
         false
@@ -159,7 +167,7 @@
       "files": {
         "manifest.json": {
           "format": "fortress-bundle",
-          "format_version": 2,
+          "format_version": 3,
           "app_version": "0.3.0",
           "created_at": "2026-12-13T10:00:00.000Z",
           "counts": {}
@@ -684,9 +692,17 @@
       "counts": {
         "conversations": 0,
         "messages": 0,
+        "personalities": 0,
+        "personality_versions": 0,
         "memories": 0,
         "provider_configs": 0,
-        "settings": 0
+        "settings": 0,
+        "collections": 0,
+        "documents": 0,
+        "chunks": 0,
+        "source_notes": 0,
+        "retrieval_events": 0,
+        "conversation_settings": 0
       },
       "providerConfigsEnabled": []
     }
@@ -782,6 +798,1367 @@
         "file": "data/memories.jsonl",
         "line": 1
       }
+    }
+  },
+  {
+    "name": "v2 bundle with personalities, a collection, a document, its passage and original",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000102",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Coach",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": true,
+      "counts": {
+        "conversations": 1,
+        "messages": 2,
+        "personalities": 2,
+        "personality_versions": 2,
+        "memories": 0,
+        "provider_configs": 1,
+        "settings": 1,
+        "collections": 2,
+        "documents": 1,
+        "chunks": 1,
+        "source_notes": 0,
+        "retrieval_events": 0,
+        "conversation_settings": 0
+      },
+      "providerConfigsEnabled": [
+        false
+      ],
+      "originals": [
+        "0193c0de-0000-7000-8000-000000000301"
+      ]
+    }
+  },
+  {
+    "name": "passage filed under a different collection from its document",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000102",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Coach",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000202",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "data/chunks.jsonl",
+        "line": 1
+      }
+    }
+  },
+  {
+    "name": "agent inheriting from another agent",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000103",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000102",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000102",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Coach",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000103",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "X",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "data/personalities.jsonl",
+        "line": 3
+      }
+    }
+  },
+  {
+    "name": "personality without its active version",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "data/personalities.jsonl",
+        "line": 2
+      }
+    }
+  },
+  {
+    "name": "original file for an unknown document",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000102",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Coach",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        },
+        "originals/0193c0de-0000-7000-8000-000000000999": {
+          "$bytes": [
+            1
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "dangling-reference",
+        "file": "originals/0193c0de-0000-7000-8000-000000000999"
+      }
+    }
+  },
+  {
+    "name": "invalid personality document inside a version",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 2,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ],
+        "data/personalities.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000101",
+            "name": "Core",
+            "kind": "core",
+            "base_id": null,
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000102",
+            "name": "Coach",
+            "kind": "agent",
+            "base_id": "0193c0de-0000-7000-8000-000000000101",
+            "active_version": 1,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/personality_versions.jsonl": [
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000101",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality",
+              "format_version": 1,
+              "name": "Core",
+              "identity": "",
+              "principles": [],
+              "communication": [],
+              "influences": [],
+              "progression": {
+                "enabled": false,
+                "instructions": ""
+              },
+              "domains": [],
+              "preferences": [],
+              "safety": []
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "personality_id": "0193c0de-0000-7000-8000-000000000102",
+            "version": 1,
+            "document": {
+              "format": "fortress-personality"
+            },
+            "note": "",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/collections.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000201",
+            "name": "Lib",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-0000-7000-8000-000000000202",
+            "name": "Other",
+            "description": "",
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/documents.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "original_filename": "a.txt",
+            "title": "A",
+            "title_source": "filename",
+            "author": "",
+            "author_source": "none",
+            "origin": "",
+            "usage_notes": "",
+            "format": "txt",
+            "media_type": "text/plain",
+            "size_bytes": 5,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "indexed",
+            "extraction_confidence": 1,
+            "page_count": null,
+            "problems": [],
+            "imported_at": "2026-12-13T10:00:00.000Z",
+            "source_updated_at": null,
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/chunks.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000401",
+            "document_id": "0193c0de-0000-7000-8000-000000000301",
+            "collection_id": "0193c0de-0000-7000-8000-000000000201",
+            "ordinal": 0,
+            "text": "hello",
+            "heading": "",
+            "page_start": null,
+            "page_end": null
+          }
+        ],
+        "originals/0193c0de-0000-7000-8000-000000000301": {
+          "$bytes": [
+            104,
+            101,
+            108,
+            108,
+            111
+          ]
+        }
+      }
+    },
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "invalid-row",
+        "file": "data/personality_versions.jsonl",
+        "line": 2
+      }
+    }
+  },
+  {
+    "name": "version 1 memories take the long-term scope",
+    "input": {
+      "files": {
+        "manifest.json": {
+          "format": "fortress-bundle",
+          "format_version": 1,
+          "app_version": "0.3.0",
+          "created_at": "2026-12-13T10:00:00.000Z",
+          "counts": {
+            "conversations": 1,
+            "messages": 2,
+            "memories": 0,
+            "provider_configs": 1,
+            "settings": 1
+          }
+        },
+        "data/conversations.jsonl": [
+          {
+            "id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "title": "Hello",
+            "archived": false,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/messages.jsonl": [
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000001",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "user",
+            "content": "Hello",
+            "provider_id": null,
+            "model_id": null,
+            "status": "complete",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          },
+          {
+            "id": "0193c0de-2222-7aaa-8bbb-000000000002",
+            "conversation_id": "0193c0de-1111-7aaa-8bbb-000000000001",
+            "role": "assistant",
+            "content": "Hi!",
+            "provider_id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "model_id": "fortress-mock",
+            "status": "partial",
+            "created_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/memories.jsonl": [
+          {
+            "id": "0193c0de-0000-7000-8000-000000000501",
+            "content": "Likes tea",
+            "category": "",
+            "origin": "user_stated",
+            "review_status": "confirmed",
+            "status": "active",
+            "confidence": null,
+            "source_message_id": null,
+            "source_document_id": null,
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z",
+            "reviewed_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/provider_configs.jsonl": [
+          {
+            "id": "0193c0de-3333-7aaa-8bbb-000000000001",
+            "kind": "mock",
+            "display_name": "Test provider",
+            "endpoint": "",
+            "enabled": true,
+            "options": {},
+            "created_at": "2026-12-13T10:00:00.000Z",
+            "updated_at": "2026-12-13T10:00:00.000Z"
+          }
+        ],
+        "data/settings.jsonl": [
+          {
+            "key": "user_display_name",
+            "value": "Kal"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "ok": true,
+      "counts": {
+        "conversations": 1,
+        "messages": 2,
+        "personalities": 0,
+        "personality_versions": 0,
+        "memories": 1,
+        "provider_configs": 1,
+        "settings": 1,
+        "collections": 0,
+        "documents": 0,
+        "chunks": 0,
+        "source_notes": 0,
+        "retrieval_events": 0,
+        "conversation_settings": 0
+      },
+      "providerConfigsEnabled": [
+        false
+      ],
+      "memoryScopes": [
+        "long_term"
+      ]
     }
   }
 ]

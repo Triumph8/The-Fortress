@@ -1,6 +1,6 @@
 {
   "name": "@fortress/web",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,10 +9,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fortress/core": "0.3.0",
-    "@fortress/egress-web": "0.3.0",
-    "@fortress/providers-web": "0.3.0",
-    "@fortress/storage-web": "0.3.0",
+    "@fortress/core": "0.4.0",
+    "@fortress/egress-web": "0.4.0",
+    "@fortress/ingest": "0.4.0",
+    "@fortress/providers-web": "0.4.0",
+    "@fortress/storage-web": "0.4.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

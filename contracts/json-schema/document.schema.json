@@ -1,0 +1,164 @@
+{
+  "$id": "fortress/document",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "collection_id",
+    "original_filename",
+    "title",
+    "title_source",
+    "author",
+    "author_source",
+    "origin",
+    "usage_notes",
+    "format",
+    "media_type",
+    "size_bytes",
+    "sha256",
+    "content_sha256",
+    "status",
+    "extraction_confidence",
+    "page_count",
+    "problems",
+    "imported_at",
+    "source_updated_at",
+    "updated_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "collection_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "original_filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "title_source": {
+      "enum": [
+        "detected",
+        "filename",
+        "user"
+      ]
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "author_source": {
+      "enum": [
+        "detected",
+        "user",
+        "none"
+      ]
+    },
+    "origin": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "usage_notes": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "format": {
+      "enum": [
+        "txt",
+        "markdown",
+        "html",
+        "docx",
+        "epub",
+        "pdf",
+        "image"
+      ]
+    },
+    "media_type": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$"
+    },
+    "status": {
+      "enum": [
+        "indexed",
+        "partial",
+        "failed",
+        "needs_ocr"
+      ]
+    },
+    "extraction_confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "page_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "$id": "fortress/problem",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "level",
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "enum": [
+              "warning",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "imported_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "source_updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    }
+  }
+}

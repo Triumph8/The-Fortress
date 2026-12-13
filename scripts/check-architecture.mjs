@@ -18,7 +18,8 @@ const ALLOWED = {
   "storage-web": ["core"],
   "egress-web": ["core"],
   "providers-web": ["core"],
-  web: ["core", "storage-web", "egress-web", "providers-web"],
+  ingest: ["core"],
+  web: ["core", "storage-web", "egress-web", "providers-web", "ingest"],
 };
 
 const stripComments = (code) =>

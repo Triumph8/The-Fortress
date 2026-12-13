@@ -1,6 +1,6 @@
 {
   "name": "the-fortress",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "The Fortress: an offline-first personal intelligence platform. Browser prototype + (later) native iOS app.",
   "workspaces": [

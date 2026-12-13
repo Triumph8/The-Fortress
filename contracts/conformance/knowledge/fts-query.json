@@ -1,0 +1,37 @@
+[
+  {
+    "name": "question words: stop words and single letters dropped",
+    "input": "What did C.S. Lewis say about pride?",
+    "expected": "\"lewis\" OR \"say\" OR \"pride\""
+  },
+  {
+    "name": "quoted phrase first",
+    "input": "the \"Fortress of Solitude\" plans",
+    "expected": "\"fortress of solitude\" OR \"plans\""
+  },
+  {
+    "name": "only stop words: kept",
+    "input": "the and of",
+    "expected": "\"the\" OR \"and\" OR \"of\""
+  },
+  {
+    "name": "no words: no query",
+    "input": "!!! ???",
+    "expected": null
+  },
+  {
+    "name": "unicode letters and digits",
+    "input": "Ünïcode café 2024",
+    "expected": "\"ünïcode\" OR \"café\" OR \"2024\""
+  },
+  {
+    "name": "duplicates removed",
+    "input": "Pride pride PRIDE",
+    "expected": "\"pride\""
+  },
+  {
+    "name": "single digits kept, single letters dropped",
+    "input": "x 5 y",
+    "expected": "\"5\""
+  }
+]

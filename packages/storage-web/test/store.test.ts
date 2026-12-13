@@ -12,9 +12,11 @@ describe("migrations (acceptance 4)", () => {
     await migrate(driver, "2026-12-13T11:00:00.000Z");
     await migrate(driver, "2026-12-13T12:00:00.000Z");
     const versions = await driver.query("SELECT version, applied_at FROM schema_migrations");
-    expect(versions).toEqual([{ version: 1, applied_at: "2026-12-13T10:00:00.000Z" }]);
-    const tables = (await driver.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")).map((r) => r.name);
-    expect(tables).toEqual(["audit_events", "conversations", "memories", "messages", "provider_configs", "schema_migrations", "settings"]);
+    expect(versions).toEqual([{ version: 1, applied_at: "2026-12-13T10:00:00.000Z" }, { version: 2, applied_at: "2026-12-13T10:00:00.000Z" }]);
+    const tables = (await driver.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'chunks_fts_%' ORDER BY name")).map((r) => r.name);
+    expect(tables).toEqual(["audit_events", "chunk_embeddings", "chunks", "chunks_fts", "collections", "conversation_settings", "conversations",
+      "document_files", "documents", "memories", "messages", "personalities", "personality_versions", "provider_configs", "retrieval_events",
+      "schema_migrations", "settings", "source_notes"]);
   });
 
   it("enforces the schema's constraints", async () => {
@@ -90,8 +92,8 @@ describe("export and import (acceptance 7, 8)", () => {
     const { store } = await populated();
     const before = await store.exportData();
     const files = buildBundle(before, "0.3.0", "2026-12-13T12:00:00.000Z");
-    files["data/messages.jsonl"] = files["data/messages.jsonl"]!.replace('"role":"user"', '"role":"robot"');
-    const parsed = parseBundle(files, { conversationIds: await store.conversationIds(), messageIds: await store.messageIds() });
+    files["data/messages.jsonl"] = (files["data/messages.jsonl"] as string).replace('"role":"user"', '"role":"robot"');
+    const parsed = parseBundle(files, await store.knownIds());
     expect(parsed.ok).toBe(false);
     expect(await store.exportData()).toEqual(before);
   });
@@ -104,8 +106,10 @@ describe("export and import (acceptance 7, 8)", () => {
     const { store } = await populated();
     await store.appendAudit({ id: "0193c0de-0000-7000-8000-000000000001", at: "2026-12-13T10:00:00.000Z", kind: "egress", detail: { url: "http://x" } });
     const files = buildBundle(await store.exportData(), "0.3.0", "2026-12-13T12:00:00.000Z");
-    expect(Object.keys(files).sort()).toEqual(["data/conversations.jsonl", "data/memories.jsonl", "data/messages.jsonl",
-      "data/provider_configs.jsonl", "data/settings.jsonl", "manifest.json"]);
+    expect(Object.keys(files).sort()).toEqual(["data/chunks.jsonl", "data/collections.jsonl", "data/conversation_settings.jsonl",
+      "data/conversations.jsonl", "data/documents.jsonl", "data/memories.jsonl", "data/messages.jsonl", "data/personalities.jsonl",
+      "data/personality_versions.jsonl", "data/provider_configs.jsonl", "data/retrieval_events.jsonl", "data/settings.jsonl",
+      "data/source_notes.jsonl", "manifest.json"]);
     expect(Object.values(files).join("")).not.toMatch(/audit|api_key|apiKey/i);
   });
 });

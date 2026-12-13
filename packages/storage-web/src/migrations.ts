@@ -1,9 +1,13 @@
 /* Applies contracts/sqlite/migrations in order, recording each version. */
 
 import init0001 from "../../../contracts/sqlite/migrations/0001_init.sql?raw";
+import knowledge0002 from "../../../contracts/sqlite/migrations/0002_personality_knowledge.sql?raw";
 import type { SqlDriver } from "./driver.ts";
 
-export const MIGRATIONS: { version: number; sql: string }[] = [{ version: 1, sql: init0001 }];
+export const MIGRATIONS: { version: number; sql: string }[] = [
+  { version: 1, sql: init0001 },
+  { version: 2, sql: knowledge0002 },
+];
 
 export async function migrate(driver: SqlDriver, nowIso: string): Promise<number> {
   await driver.batch([{ sql: "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)" }]);

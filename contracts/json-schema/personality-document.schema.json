@@ -1,0 +1,117 @@
+{
+  "$id": "fortress/personality-document",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "name",
+    "identity",
+    "principles",
+    "communication",
+    "influences",
+    "progression",
+    "domains",
+    "preferences",
+    "safety"
+  ],
+  "properties": {
+    "format": {
+      "const": "fortress-personality"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "identity": {
+      "type": "string",
+      "maxLength": 8000
+    },
+    "principles": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "communication": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "influences": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "progression": {
+      "$id": "fortress/personality-progression",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "instructions"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$id": "fortress/personality-domain",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "instructions"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        }
+      }
+    },
+    "preferences": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "safety": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    }
+  }
+}

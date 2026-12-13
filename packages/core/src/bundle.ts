@@ -1,33 +1,66 @@
 /* Export bundle format (contracts/bundle-spec.md). Pure: works on a map of
-   file name → text. Zipping and unzipping happen outside core. */
+   file name → text (or bytes, for original documents). Zipping happens outside core. */
 
+import chunkSchema from "../../../contracts/json-schema/chunk.schema.json";
+import collectionSchema from "../../../contracts/json-schema/collection.schema.json";
+import conversationSettingsSchema from "../../../contracts/json-schema/conversation-settings.schema.json";
 import conversationSchema from "../../../contracts/json-schema/conversation.schema.json";
+import documentSchema from "../../../contracts/json-schema/document.schema.json";
 import manifestSchema from "../../../contracts/json-schema/manifest.schema.json";
 import memorySchema from "../../../contracts/json-schema/memory.schema.json";
 import messageSchema from "../../../contracts/json-schema/message.schema.json";
+import personalityVersionSchema from "../../../contracts/json-schema/personality-version.schema.json";
+import personalitySchema from "../../../contracts/json-schema/personality.schema.json";
 import providerConfigSchema from "../../../contracts/json-schema/provider-config.schema.json";
+import retrievalEventSchema from "../../../contracts/json-schema/retrieval-event.schema.json";
 import settingSchema from "../../../contracts/json-schema/setting.schema.json";
+import sourceNoteSchema from "../../../contracts/json-schema/source-note.schema.json";
+import { checkPersonalityDocument } from "./personality.ts";
 import { type Schema, validate } from "./schema.ts";
-import type { Conversation, Iso, Memory, Message, ProviderConfig } from "./types.ts";
+import type {
+  Chunk, Collection, Conversation, ConversationSettings, Iso, LibraryDocument, Memory, Message, Personality, PersonalityVersion,
+  ProviderConfig, RetrievalEvent, SourceNote,
+} from "./types.ts";
 
 export const BUNDLE_FORMAT = "fortress-bundle";
-export const BUNDLE_FORMAT_VERSION = 1;
+export const BUNDLE_FORMAT_VERSION = 2;
 
 export interface SettingRow {
   key: string;
   value: unknown;
 }
 
-export interface BundleData {
+export interface BundleTables {
   conversations: Conversation[];
   messages: Message[];
   memories: Memory[];
   provider_configs: ProviderConfig[];
   settings: SettingRow[];
+  personalities: Personality[];
+  personality_versions: PersonalityVersion[];
+  collections: Collection[];
+  documents: LibraryDocument[];
+  chunks: Chunk[];
+  source_notes: SourceNote[];
+  retrieval_events: RetrievalEvent[];
+  conversation_settings: ConversationSettings[];
 }
 
-export type BundleTable = keyof BundleData;
-export const BUNDLE_TABLES: BundleTable[] = ["conversations", "messages", "memories", "provider_configs", "settings"];
+export interface BundleData extends BundleTables {
+  originals: Record<string, Uint8Array>; // document id → original file bytes
+}
+
+export type BundleTable = keyof BundleTables;
+/* In dependency order: a table only refers to tables before it. */
+export const BUNDLE_TABLES: BundleTable[] = [
+  "conversations", "messages", "personalities", "personality_versions", "memories", "provider_configs", "settings",
+  "collections", "documents", "chunks", "source_notes", "retrieval_events", "conversation_settings",
+];
+
+export const emptyBundleData = (): BundleData => ({
+  ...(Object.fromEntries(BUNDLE_TABLES.map((t) => [t, []])) as unknown as BundleTables),
+  originals: {},
+});
 
 const SCHEMAS: Record<BundleTable, Schema> = {
   conversations: conversationSchema as Schema,
@@ -35,6 +68,14 @@ const SCHEMAS: Record<BundleTable, Schema> = {
   memories: memorySchema as Schema,
   provider_configs: providerConfigSchema as Schema,
   settings: settingSchema as Schema,
+  personalities: personalitySchema as Schema,
+  personality_versions: personalityVersionSchema as Schema,
+  collections: collectionSchema as Schema,
+  documents: documentSchema as Schema,
+  chunks: chunkSchema as Schema,
+  source_notes: sourceNoteSchema as Schema,
+  retrieval_events: retrievalEventSchema as Schema,
+  conversation_settings: conversationSettingsSchema as Schema,
 };
 
 export interface Manifest {
@@ -46,16 +87,31 @@ export interface Manifest {
 }
 
 const fileOf = (table: BundleTable) => `data/${table}.jsonl`;
-const keyOf = (row: object): string => String((row as { id?: string; key?: string }).id ?? (row as { key: string }).key);
+const ORIGINALS = "originals/";
 
-export function buildBundle(data: BundleData, appVersion: string, createdAt: Iso): Record<string, string> {
-  const files: Record<string, string> = {};
+/* The primary key a row is sorted by. */
+export function rowKey(table: BundleTable, row: object): string {
+  const r = row as Record<string, unknown>;
+  if (table === "settings") return String(r.key);
+  if (table === "personality_versions") return `${r.personality_id}/${String(r.version).padStart(10, "0")}`;
+  if (table === "conversation_settings") return String(r.conversation_id);
+  return String(r.id);
+}
+
+export function buildBundle(data: BundleData, appVersion: string, createdAt: Iso): Record<string, string | Uint8Array> {
+  const files: Record<string, string | Uint8Array> = {};
   const counts: Record<string, number> = {};
   for (const table of BUNDLE_TABLES) {
-    const rows = [...(data[table] as object[])].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
+    const rows = [...(data[table] as object[])].sort((a, b) => {
+      const ka = rowKey(table, a);
+      const kb = rowKey(table, b);
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
     counts[table] = rows.length;
     files[fileOf(table)] = rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : "");
   }
+  for (const [id, bytes] of Object.entries(data.originals)) files[ORIGINALS + id] = bytes;
+  counts.originals = Object.keys(data.originals).length;
   const manifest: Manifest = { format: BUNDLE_FORMAT, format_version: BUNDLE_FORMAT_VERSION, app_version: appVersion, created_at: createdAt, counts };
   files["manifest.json"] = JSON.stringify(manifest, null, 2) + "\n";
   return files;
@@ -72,18 +128,27 @@ export interface BundleError {
 
 export type ParseResult = { ok: true; manifest: Manifest; data: BundleData } | { ok: false; error: BundleError };
 
-/* Validate everything before anything is written. `known` holds IDs already in the
-   database, which bundle rows may refer to. */
-export function parseBundle(
-  files: Record<string, string>,
-  known: { conversationIds?: Set<string>; messageIds?: Set<string> } = {},
-): ParseResult {
+/* IDs already in the database, which bundle rows may refer to. */
+export interface KnownIds {
+  conversationIds?: Set<string>;
+  messageIds?: Set<string>;
+  personalityKinds?: Map<string, Personality["kind"]>;
+  collectionIds?: Set<string>;
+  documentCollections?: Map<string, string>; // document id → collection id
+  chunkIds?: Set<string>;
+}
+
+/* Data files are text; bytes in their place are not valid JSON. */
+const text = (v: string | Uint8Array | undefined): string | undefined => (v === undefined || typeof v === "string" ? v : "\u0000");
+
+/* Validate everything before anything is written. */
+export function parseBundle(files: Record<string, string | Uint8Array>, known: KnownIds = {}): ParseResult {
   const fail = (code: BundleErrorCode, file: string, message: string, line?: number): ParseResult => ({
     ok: false,
     error: { code, file, message, ...(line !== undefined ? { line } : {}) },
   });
 
-  const rawManifest = files["manifest.json"];
+  const rawManifest = text(files["manifest.json"]);
   if (rawManifest === undefined) return fail("invalid-manifest", "manifest.json", "The bundle has no manifest.json.");
   let manifest: unknown;
   try {
@@ -98,11 +163,10 @@ export function parseBundle(
   const manifestProblem = validate(manifestSchema as Schema, manifest);
   if (manifestProblem) return fail("invalid-manifest", "manifest.json", manifestProblem);
 
-  const data = { conversations: [], messages: [], memories: [], provider_configs: [], settings: [] } as unknown as BundleData;
+  const data = emptyBundleData();
   for (const table of BUNDLE_TABLES) {
     const file = fileOf(table);
-    const text = files[file] ?? "";
-    const lines = text.split("\n");
+    const lines = (text(files[file]) ?? "").split("\n");
     const rows: unknown[] = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!.replace(/\r$/, "");
@@ -115,25 +179,77 @@ export function parseBundle(
       }
       const problem = validate(SCHEMAS[table], row);
       if (problem) return fail("invalid-row", file, problem, i + 1);
+      if (table === "personality_versions") {
+        try {
+          checkPersonalityDocument((row as PersonalityVersion).document);
+        } catch (e) {
+          return fail("invalid-row", file, (e as Error).message, i + 1);
+        }
+      }
       rows.push(row);
     }
     (data[table] as unknown[]) = rows;
   }
+  // Fields added in format 2 take their defaults in older bundles.
+  data.memories = data.memories.map((m) => ({ ...m, scope: m.scope ?? "long_term", conversation_id: m.conversation_id ?? null, agent_id: m.agent_id ?? null, project: m.project ?? "" }));
 
-  const conversationIds = new Set([...(known.conversationIds ?? []), ...data.conversations.map((c) => c.id)]);
-  for (let i = 0; i < data.messages.length; i++) {
-    const m = data.messages[i]!;
-    if (!conversationIds.has(m.conversation_id)) {
-      return fail("dangling-reference", fileOf("messages"), `Message ${m.id} refers to a conversation that does not exist.`, i + 1);
+  const has = <T>(set: Set<T> | undefined, extra: T[]) => new Set([...(set ?? []), ...extra]);
+  const conversationIds = has(known.conversationIds, data.conversations.map((c) => c.id));
+  const messageIds = has(known.messageIds, data.messages.map((m) => m.id));
+  const kinds = new Map([...(known.personalityKinds ?? []), ...data.personalities.map((p) => [p.id, p.kind] as const)]);
+  const collectionIds = has(known.collectionIds, data.collections.map((c) => c.id));
+  const docCollections = new Map([...(known.documentCollections ?? []), ...data.documents.map((d) => [d.id, d.collection_id] as const)]);
+  const chunkIds = has(known.chunkIds, data.chunks.map((c) => c.id));
+
+  type Check<T> = [BundleTable, (row: T) => string | null];
+  const checks: Check<any>[] = [
+    ["messages", (m: Message) => (conversationIds.has(m.conversation_id) ? null : `Message ${m.id} refers to a conversation that does not exist.`)],
+    ["memories", (m: Memory) =>
+      m.source_message_id !== null && !messageIds.has(m.source_message_id) ? `Memory ${m.id} cites a message that does not exist.`
+      : m.conversation_id && !conversationIds.has(m.conversation_id) ? `Memory ${m.id} belongs to a conversation that does not exist.`
+      : m.agent_id && !kinds.has(m.agent_id) ? `Memory ${m.id} belongs to an agent that does not exist.`
+      : null],
+    ["personalities", (p: Personality) =>
+      p.kind === "agent" && (!p.base_id || kinds.get(p.base_id) !== "core") ? `Agent ${p.id} must inherit from an existing core personality.`
+      : p.kind === "core" && p.base_id !== null ? `Core personality ${p.id} cannot have a base.`
+      : !data.personality_versions.some((v) => v.personality_id === p.id && v.version === p.active_version) && !known.personalityKinds?.has(p.id)
+        ? `Personality ${p.id} has no version ${p.active_version}.`
+      : null],
+    ["personality_versions", (v: PersonalityVersion) => (kinds.has(v.personality_id) ? null : `A version refers to personality ${v.personality_id}, which does not exist.`)],
+    ["documents", (d: LibraryDocument) => (collectionIds.has(d.collection_id) ? null : `Document ${d.id} refers to a collection that does not exist.`)],
+    ["chunks", (c: Chunk) =>
+      !docCollections.has(c.document_id) ? `Passage ${c.id} refers to a document that does not exist.`
+      : docCollections.get(c.document_id) !== c.collection_id ? `Passage ${c.id} is filed under a different collection from its document.`
+      : null],
+    ["source_notes", (n: SourceNote) =>
+      !docCollections.has(n.document_id) ? `Note ${n.id} refers to a document that does not exist.`
+      : n.chunk_id !== null && !chunkIds.has(n.chunk_id) ? `Note ${n.id} refers to a passage that does not exist.`
+      : null],
+    ["retrieval_events", (e: RetrievalEvent) =>
+      e.conversation_id !== null && !conversationIds.has(e.conversation_id) ? `Retrieval ${e.id} refers to a conversation that does not exist.`
+      : e.message_id !== null && !messageIds.has(e.message_id) ? `Retrieval ${e.id} refers to a message that does not exist.`
+      : null],
+    ["conversation_settings", (s: ConversationSettings) =>
+      !conversationIds.has(s.conversation_id) ? `Settings refer to conversation ${s.conversation_id}, which does not exist.`
+      : s.agent_id !== null && !kinds.has(s.agent_id) ? `Conversation settings refer to an agent that does not exist.`
+      : null],
+  ];
+  for (const [table, check] of checks) {
+    const rows = data[table] as unknown[];
+    for (let i = 0; i < rows.length; i++) {
+      const problem = check(rows[i]);
+      if (problem) return fail("dangling-reference", fileOf(table), problem, i + 1);
     }
   }
-  const messageIds = new Set([...(known.messageIds ?? []), ...data.messages.map((m) => m.id)]);
-  for (let i = 0; i < data.memories.length; i++) {
-    const m = data.memories[i]!;
-    if (m.source_message_id !== null && !messageIds.has(m.source_message_id)) {
-      return fail("dangling-reference", fileOf("memories"), `Memory ${m.id} cites a message that does not exist.`, i + 1);
-    }
+
+  for (const [name, value] of Object.entries(files)) {
+    if (!name.startsWith(ORIGINALS)) continue;
+    const id = name.slice(ORIGINALS.length);
+    if (!docCollections.has(id)) return fail("dangling-reference", name, `An original file belongs to document ${id}, which does not exist.`);
+    if (typeof value === "string") return fail("invalid-row", name, "An original file must be stored as bytes.");
+    data.originals[id] = value;
   }
+
   // Importing a file must never switch on a network connection.
   data.provider_configs = data.provider_configs.map((p) => ({ ...p, enabled: false }));
   return { ok: true, manifest: manifest as Manifest, data };
@@ -141,4 +257,4 @@ export function parseBundle(
 
 export type MergeStrategy = "skip" | "replace";
 
-export type ImportCounts = Record<BundleTable, { inserted: number; replaced: number; skipped: number }>;
+export type ImportCounts = Record<BundleTable | "originals", { inserted: number; replaced: number; skipped: number }>;

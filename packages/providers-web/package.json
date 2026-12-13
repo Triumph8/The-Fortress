@@ -1,6 +1,6 @@
 {
   "name": "@fortress/providers-web",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -9,6 +9,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@fortress/core": "0.3.0"
+    "@fortress/core": "0.4.0"
   }
 }

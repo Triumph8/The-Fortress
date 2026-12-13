@@ -1,0 +1,55 @@
+[
+  {
+    "name": "fusion of keyword and semantic ranks",
+    "input": [
+      [
+        "a",
+        "b",
+        "c"
+      ],
+      [
+        "b",
+        "d"
+      ]
+    ],
+    "expected": [
+      [
+        "b",
+        0.032522
+      ],
+      [
+        "a",
+        0.016393
+      ],
+      [
+        "d",
+        0.016129
+      ],
+      [
+        "c",
+        0.015873
+      ]
+    ]
+  },
+  {
+    "name": "equal scores and ranks: by id",
+    "input": [
+      [
+        "y"
+      ],
+      [
+        "x"
+      ]
+    ],
+    "expected": [
+      [
+        "x",
+        0.016393
+      ],
+      [
+        "y",
+        0.016393
+      ]
+    ]
+  }
+]

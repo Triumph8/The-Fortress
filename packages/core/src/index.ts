@@ -11,5 +11,9 @@ export * from "./store.ts";
 export * from "./conversation.ts";
 export * from "./persona.ts";
 export * from "./egress.ts";
+export * from "./personality.ts";
+export * from "./chunking.ts";
+export * from "./retrieval.ts";
+export * from "./knowledge.ts";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.0";
