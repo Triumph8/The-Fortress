@@ -45,3 +45,16 @@ first: add a new entry that supersedes the old one, never edit history.
 ## D10. Gamification reserved
 **Decision:** reserved with no implementation until the owner describes what it should do.
 **Status:** pending a specification.
+
+## D11. React Native + Expo for the iPhone app (supersedes the SwiftUI parts of D2)
+**Decision (owner, 2026-12-13):** the application is built with React Native and Expo in TypeScript, with Swift native modules for Apple-specific functionality (Foundation Models, documents, embeddings, later MLX).
+**Consequence:** the TypeScript `core` runs on the iPhone; there is one implementation of the business logic, not two. Contracts and conformance vectors stay the source of truth for storage adapters and native module interfaces. React Native renders native views, so the "not a WebView" requirement holds.
+**Status:** accepted. Migration steps: [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md) §13, awaiting approval.
+
+## D12. iOS builds in the cloud (amends D8)
+**Decision:** iOS binaries are compiled on cloud macOS (EAS Build or GitHub Actions macOS runners), never on the Windows laptop. Initial personal testing uses a free Apple ID with AltStore, SideStore or Sideloadly; a paid Apple Developer membership is not a prerequisite. Apps signed with a free Apple ID expire after 7 days and must be refreshed.
+**Status:** accepted; details to verify at M2.
+
+## D13. The browser app stays as a development harness
+**Decision:** `apps/web` remains the browser-accessible development environment and shares all packages with `apps/mobile`. It is not the product and is not shipped to the phone.
+**Status:** proposed with the migration assessment.

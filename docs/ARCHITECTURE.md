@@ -2,6 +2,9 @@
 
 **Status:** approved on 2026-12-13 ("Approve, start Phase 1"). Phase 1 is implemented; see §10.
 **Supersedes:** the Python/FastAPI architecture of v0.1–v0.2 (now `legacy/python-prototype/documentation/ARCHITECTURE.md`).
+**Amended 2026-12-13:** the iPhone app is now React Native + Expo with Swift native modules
+(decisions D11–D13). Where this document says SwiftUI or a Swift mirror of `core`, read
+[MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md), which takes precedence.
 **Governed by:** *Final Architecture Decisions* (approved). Changes to this document need
 the owner's approval first; record them in [decisions.md](decisions.md).
 

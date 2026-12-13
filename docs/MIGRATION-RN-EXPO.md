@@ -1,0 +1,275 @@
+# Migration assessment: React Native + Expo
+
+**Status:** assessment for review (2026-12-13). The *architecture* (React Native + Expo,
+Swift native modules) was approved by the owner. The *migration phases* in §13 are a
+proposal: nothing in §13 is started until the owner approves it.
+**Branch:** `migration/react-native-expo`, created from `phase-1/web-foundation` (v0.3.0).
+**Rule followed:** nothing has been deleted, rewritten or restarted.
+
+Facts about Expo, EAS and Apple signing are from knowledge as of mid-2026 and are marked
+*(verify)* where they must be re-checked against current documentation before relying on them.
+
+---
+
+## 1. Existing project status
+
+| Version | What | Where | State |
+|---|---|---|---|
+| v0.1.0 | Python/FastAPI + SQLite + vanilla JS: Command, Projects, Knowledge (notes), Memory (stated vs. inferred review queue), Agents, Settings | `main` (318bab3) | complete, frozen |
+| v0.2.0 | + streaming over SSE, Markdown, search, backups, JSON export. 66 tests | `phase-2/live-intelligence`, tag `v0.2.0-python` | complete, frozen in `legacy/python-prototype/` |
+| — | Architecture v2 (browser prototype + native iOS), decisions D1–D10 | `architecture/v2-proposal` | approved 2026-12-13 |
+| v0.3.0 | Browser prototype, Phase 1: contracts, `core`, SQLite in the browser (OPFS), network gateway, providers, Command + Settings | `phase-1/web-foundation` | complete, 149 tests |
+
+**Repository facts**
+* Branches form one chain: `main` → Python Phase 2 → architecture → web Phase 1 → this branch. `main` still holds only v0.1.0.
+* **No GitHub remote exists yet** (decision D4 open). The CI workflow is written but has never run.
+* About 4,100 lines of TypeScript; 76 shared conformance vectors.
+* No authentication exists or is needed today: the browser app is local only; the legacy server binds to 127.0.0.1.
+
+## 2. Current architecture
+
+```
+                         ┌──────────────────────── contracts/ (source of truth) ───────────────────────┐
+                         │ SQL migrations · JSON Schemas · provider/policy/memory/prompt/bundle specs  │
+                         │ · 76 conformance vectors                                                    │
+                         └─────────────────────────────────────────────────────────────────────────────┘
+                                         ▲ implemented by (TS today; Swift planned)
+ Browser (any modern browser, no server)
+ ┌───────────────────────────────────────────────────────────────────────────────────────┐
+ │ apps/web  React DOM UI: Command, Settings          (Vite, CSS from v0.2 design)        │
+ │    │                                                                                  │
+ │    ▼                                                                                  │
+ │ packages/core  pure TS: policy, selection, memory rules, prompt assembly, bundle,     │
+ │                conversation service      (no DOM, no network, no storage, no deps)    │
+ │    ▲ interfaces implemented by                                                        │
+ │ storage-web    SQLite (wasm) in a Web Worker on OPFS, migrations, export/import       │
+ │ providers-web  mock (test), openai-compatible        (DOM-free already)               │
+ │ egress-web     ONLY network code: policy check per request, audit, no redirects ──────┼──▶ LM Studio /
+ └───────────────────────────────────────────────────────────────────────────────────────┘    Ollama (LAN, opt-in)
+ Planned (D2): apps/ios — SwiftUI + a Swift re-implementation of core, checked by the same vectors.
+ legacy/python-prototype — frozen v0.2.0 reference.
+```
+
+## 3. Proposed architecture (React Native + Expo)
+
+```
+ iPhone (the product)                                         Browser (development harness)
+ ┌──────────────────────────────────────────────────────┐     ┌──────────────────────────────┐
+ │ apps/mobile  Expo + React Native UI (Expo Router)     │     │ apps/web  React DOM (kept)   │
+ │    │  same Runtime wiring pattern as apps/web         │     │   fast iteration, no Mac,    │
+ │    ▼                                                  │     │   no phone, runs anywhere    │
+ │ packages/core            ◀────── SHARED, unchanged ───┼─────┼──▶ packages/core            │
+ │ packages/ingest (new)    ◀────── SHARED (portable) ───┼─────┼──▶ packages/ingest          │
+ │ packages/providers-web   ◀── SHARED (already DOM-free)┼─────┼──▶ (rename: providers)      │
+ │ storage-native (new)  expo-sqlite → same SQL schema   │     │ storage-web  sqlite-wasm/OPFS│
+ │ egress-native  (new)  RN fetch, same policy + audit   │     │ egress-web                   │
+ │    │                                                  │     └──────────────────────────────┘
+ │    ▼ Expo Modules API (TypeScript interface ⇄ Swift)  │
+ │ modules/fortress-foundation-models  Apple FM: availability, generate, stream,         │
+ │                                     structured output, tool-call bridge              │
+ │ modules/fortress-documents          PDFKit text + pages, Vision OCR                  │
+ │ modules/fortress-embeddings         NaturalLanguage sentence/contextual embeddings   │
+ │ modules/fortress-mlx (later)        MLX Swift models, explicit download              │
+ └──────────────────────────────────────────────────────┘
+ Build: GitHub → EAS Build (cloud macOS) or GitHub Actions macOS → .ipa → sideload (free Apple ID)
+ Optional, off by default: LM Studio / REA / MCP servers on the LAN · cloud providers on the internet
+```
+
+**What changes in principle (and why it is good news):** decision D2 planned two
+implementations of `core` (TypeScript for the prototype, Swift for the product). With React
+Native, the TypeScript `core` **runs on the iPhone itself**. There is one implementation of
+the business logic, already tested. Swift shrinks to thin native modules behind TypeScript
+interfaces. The contracts and conformance vectors stay: they now pin the behaviour of both
+storage adapters (sqlite-wasm and expo-sqlite) and of the native modules' inputs and outputs.
+
+The "genuine native app, not a WebView" requirement is met: React Native renders real UIKit views.
+
+## 4. Functionality preservation matrix
+
+| Component | Today | Classification | Action |
+|---|---|---|---|
+| `contracts/` (schema, specs, vectors) | used by core + storage-web | **Reusable without modification** | stays the source of truth for both apps |
+| `packages/core` (policy, selection, memory rules, prompt, bundle, conversation service, settings, UUIDv7) | pure TS, no deps | **Reusable without modification** | imported by apps/mobile directly. Needs `crypto.getRandomValues` (provide via `expo-crypto`) |
+| `packages/providers-web` (mock, openai-compatible) | DOM-free, uses `Egress` | **Reusable without modification** | rename to `providers` later (cosmetic) |
+| Conversation functionality (threads, streaming, Stop, partial save) | core + React DOM view | logic **reusable**; view **replaceable with RN equivalent** | port `Command.tsx` to RN components; streaming events unchanged |
+| Markdown renderer (`markdown.tsx`) | React DOM elements | **Reusable with modifications** | parser is reusable; emit RN `<Text>` nodes instead of DOM tags |
+| Settings (network switches, providers, data, audit) | React DOM | **Replaceable with RN equivalent** | same runtime calls; RN `Switch`, lists, share sheet for export |
+| Visual identity (crystal, palette, faceted panels) | CSS | **Reusable with modifications** | port design tokens to a TS theme; clip-path facets → SVG (`react-native-svg`) |
+| `storage-web` (sqlite-wasm, OPFS worker) | browser | **Replaceable with Expo equivalent** | new `storage-native` on `expo-sqlite` implementing the same `SqlDriver`; `SqliteStore` (all SQL) reused unchanged |
+| `egress-web` | browser `fetch` | **Reusable with modifications** | core logic is platform-neutral; RN also has `fetch` but streaming bodies need `expo/fetch` *(verify)*; extend the lint to the new package |
+| Bundle zip (`fflate`) | storage-web | **Reusable without modification** | pure JS, works in RN; files go through `expo-file-system` + share sheet |
+| Memory system (stated/inferred/imported, review queue) | core rules + schema; no screen yet | **Reusable without modification** | screens added in both apps |
+| Knowledge system | legacy notes only; v0.3 none | **Requires architectural design** → done in this branch (§10, `packages/ingest`) | PDF/OCR **require native Swift** on iPhone (PDFKit, Vision) |
+| Agents / orchestration | legacy agent table only | **Requires architectural redesign** | Fortress-owned orchestrator in core (Phase M5) |
+| Model providers: Apple Foundation Models | none | **Requires native Swift implementation** | Expo module (§7) |
+| Model providers: MLX Swift | none | **Requires native Swift implementation** | later Expo module, explicit model download |
+| LM Studio integration | openai-compatible provider | **Reusable without modification** | stays a dev/optional `local-network` provider (§8) |
+| REA and MCP | not implemented (design in §7.1 of ARCHITECTURE) | **Requires architectural design** | MCP client in TS, tools through permission + egress gates (§9) |
+| Authentication / security | none needed (local only); audit log; egress gate | **Reusable** + new | add optional Face ID app lock (`expo-local-authentication`); iOS Data Protection; Keychain (`expo-secure-store`) for any future API keys |
+| Architecture lint, typecheck, Vitest | repo scripts | **Reusable with modifications** | add RN packages to the lint; app-level RN tests with `jest-expo` |
+| CI (GitHub Actions, Linux) | written, never run | **Reusable with modifications** | add an EAS/macOS build job after D4 |
+| Legacy Python app v0.2.0 | frozen | **Not currently necessary** | keep frozen; write a converter from its JSON export to a `.fortress` bundle so its data is not stranded |
+| apps/web (React DOM) | the running app | **Kept** as the browser development harness | not shipped to the phone; retired only if the Expo app's web target makes it redundant (decided later) |
+
+## 5. Migration risk assessment
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| UI must be rewritten for React Native (DOM components, CSS) | certain | medium | keep views thin; logic stays in core/runtime (already true); port screen by screen; web harness keeps working meanwhile |
+| Expo/RN toolchain is heavy for an 8 GB laptop (node_modules several hundred MB; Metro memory) | high | medium | do not install it in the root workspace until M2; run Metro in GitHub Codespaces with `--tunnel` when the laptop struggles; never build iOS locally |
+| Free Apple ID signing: apps expire after 7 days; max 3 sideloaded apps; limited app IDs per week; some entitlements unavailable *(verify)* | certain | medium | AltStore/SideStore auto-refresh or weekly manual re-sign; avoid entitlements in early builds; document refresh |
+| EAS Build may require a paid Apple account for signed device builds *(verify)* | medium | high | produce an **unsigned** `.ipa` (EAS `withoutCredentials` *(verify)* or GitHub Actions macOS `xcodebuild` with signing disabled) and sign it on the PC with a free Apple ID via AltStore or Sideloadly |
+| Apple Foundation Models need an Apple Intelligence iPhone on iOS 26+ | depends on the owner's phone | high for AI features | app works without it (mock, LM Studio over LAN); MLX later; capability detection already in the provider contract |
+| Expo Go cannot load custom native modules | certain | low | use an Expo **development build** (`expo-dev-client`) from the start |
+| expo-sqlite feature differences (FTS5, extensions) *(verify)* | low | medium | run the existing storage tests against the expo-sqlite adapter; FTS5 is enabled in expo-sqlite's bundled SQLite by default *(verify)* |
+| Data loss when moving from browser to phone | low | high | the `.fortress` bundle already round-trips all user data; import it on the phone; IDs are UUIDv7 so merges are safe |
+| Legacy v0.2.0 data (integer IDs) stranded | medium | medium | converter from the v0.2.0 JSON export to a `.fortress` bundle (M1) |
+| Branch chain never merged; no remote | certain | high (single copy) | D4: create the GitHub repo, push all branches, merge to `main` in order |
+| Monorepo + Metro resolution of workspace packages | medium | low | recent Expo SDKs auto-configure Metro for npm workspaces *(verify)*; packages already export TS source |
+| Native tool calling across the JS bridge is complex | medium | medium | start with text + structured output; route tool calls to the TS orchestrator through an event + promise bridge (§7) |
+
+**Conflicts with earlier decisions** (resolved by the owner's approval of the new architecture; recorded as D11–D13 in `decisions.md`):
+* D2 "two implementations" → one TypeScript implementation; Swift only for native modules.
+* D8 "no iOS compilation until macOS is available" → compilation happens on **cloud** macOS (EAS or GitHub Actions); still never on the laptop.
+* §1 "Native iOS application: SwiftUI" → React Native UI; SwiftUI may still be used inside native modules if a native screen is ever needed.
+
+## 6. Required dependency changes
+
+**Now (this branch):** `pdfjs-dist` for PDF text in the browser harness only (lazy-loaded). Nothing for the mobile app yet.
+
+**At M2 (only in `apps/mobile`, not the root):**
+
+| Package | Why |
+|---|---|
+| `expo`, `react-native`, `react` (version pinned by the Expo SDK) | app foundation |
+| `expo-router` | navigation (replaces the hash router) |
+| `expo-dev-client` | development builds with custom native modules |
+| `expo-sqlite` | SQLite with FTS5 → `storage-native` |
+| `expo-file-system`, `expo-document-picker`, `expo-sharing` | originals, import, export |
+| `expo-crypto` | random bytes for UUIDv7 |
+| `react-native-svg` | the crystal and faceted panels |
+| `expo-local-authentication`, `expo-secure-store` | later: app lock, secrets |
+| dev: `jest-expo`, `@testing-library/react-native`, `eas-cli` (via `npx`) | app tests, cloud builds |
+
+**Removed:** nothing. `react-dom`, Vite and sqlite-wasm stay for the web harness.
+
+## 7. Native Swift integration plan
+
+All native code lives in local Expo modules (`apps/mobile/modules/*`, Expo Modules API, Swift).
+Each has a TypeScript interface in a package that core-facing code depends on; the Swift side
+is an implementation detail. Native modules perform **no network access** except an explicit
+model download that TypeScript requests only after the egress policy allows it (and audits it).
+
+**`fortress-foundation-models`** → implements `ModelProvider` (provider-spec unchanged)
+
+| TS method | Swift (FoundationModels, iOS 26+) | Notes |
+|---|---|---|
+| `availability()` | `SystemLanguageModel.default.availability` | maps `.unavailable(reason)` → `ProviderStatus` reasons: `device-not-eligible`, `apple-intelligence-off`, `model-not-ready` |
+| `generate(request)` / stream | `LanguageModelSession.streamResponse(to:)` | streams snapshots; the module emits text deltas as events keyed by request ID |
+| cancel | Swift `Task.cancel()` | maps to `finishReason: 'cancelled'` |
+| structured output | `DynamicGenerationSchema` built from a JSON Schema subset *(verify API)* | capability `structuredOutput: 'guided'` |
+| tool calling | a native `Tool` whose `call` emits an event to JS and awaits the orchestrator's result (promise map, timeout) | the Fortress orchestrator decides and enforces permissions; the model never runs tools itself |
+| errors | `LanguageModelSession.GenerationError` | → `guardrail`, `context-overflow`, `unavailable`, `internal` |
+
+Phasing: (a) availability + streaming text; (b) structured output; (c) tool bridge.
+Testing: TS side with a fake module in Jest; Swift side with XCTest in the cloud build; real
+behaviour only on an eligible iPhone (cannot be tested on Windows or in a simulator without Apple Intelligence).
+
+**`fortress-documents`**: `PDFKit` (text per page with page numbers), `Vision`
+`VNRecognizeTextRequest` (OCR for scanned PDFs and images, with confidence). Returns the same
+`ExtractionResult` shape that `packages/ingest` defines (this branch).
+
+**`fortress-embeddings`**: `NaturalLanguage` `NLContextualEmbedding` *(verify availability per language)*
+→ implements the `EmbeddingProvider` interface defined in this branch.
+
+**`fortress-mlx`** (later): MLX Swift LM; model download is an explicit user action with size
+warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 GB).
+
+## 8. Local AI and LM Studio plan
+
+* The provider contract (`contracts/provider-spec.md`) is unchanged. Providers on the phone:
+  `apple-foundation` (on-device), `mlx` (on-device, later), `openai-compatible` (LM Studio /
+  Ollama / llama.cpp server on the LAN, `local-network`, off by default), cloud providers
+  (`internet`, off by default, keys in Keychain). No silent fallback: selection in core already
+  refuses less-local fallback (conformance-tested).
+* **LM Studio stays development infrastructure**: prompt and agent testing, model
+  experiments, optional LAN model server for the phone. It is never required; the app is
+  complete without it. From the iPhone, LM Studio must listen on the LAN (not only localhost),
+  and iOS asks the user for Local Network permission (`NSLocalNetworkUsageDescription`).
+* **No models are downloaded to the 8 GB laptop.** LM Studio use is at the owner's discretion.
+* Embeddings: `EmbeddingProvider` interface (this branch) with implementations:
+  openai-compatible `/v1/embeddings` (LM Studio, opt-in), NaturalLanguage (iPhone).
+  Without one, search is keyword-only and the app says so.
+
+## 9. REA and MCP plan
+
+* **The Fortress is the orchestrator and the MCP client.** REA and MCP servers are tools it
+  can call; neither ever orchestrates the Fortress.
+* MCP client in TypeScript (`packages/mcp`, M5), using the **Streamable HTTP** transport over
+  `Egress` (iOS cannot launch stdio servers). Each server is classified by locality from its
+  URL, like providers, and is off until enabled.
+* Every MCP tool is registered with a **risk class** (ARCHITECTURE §7.1): `read`,
+  `write-local`, `destructive`, `external-communication`, `purchase`, `system-sensitive`.
+  Grants per agent; destructive and external actions always ask; calls are audited; tool
+  results enter prompts as untrusted quoted material.
+* **REA** (specialist reverse-engineering and application-investigation agent) runs on a
+  computer as an MCP server reachable over the LAN, used for development investigations.
+  **Open question:** which REA tool this is (repository, transport, how it is launched), so its
+  tools can be classified.
+
+## 10. Database and memory preservation plan
+
+* One SQL schema (`contracts/sqlite/migrations`) for both storage adapters. Existing
+  migrations are never edited; new tables come as `0002_…`. `SqliteStore` (all SQL) is shared.
+* Moving data: browser → `.fortress` export → iPhone import (already round-trip tested).
+  Python v0.2.0 → converter from its JSON export → `.fortress` (M1).
+* Memory stays separate from reference knowledge (separate tables, separate retrieval; this
+  branch). Memory gains a `scope` (working, long-term, project, preference, agent).
+* Personality is data (versioned rows), independent of the model provider (this branch).
+* Bundle format version 2 adds personality, collections, documents, chunks metadata and
+  original files; version 1 bundles still import.
+* Device storage: app sandbox with iOS Data Protection; originals in the app's documents
+  directory; exports through the share sheet.
+
+## 11. Updated roadmap
+
+| Phase | Content | Needs from the owner |
+|---|---|---|
+| **M0** (now) | this assessment; personality + knowledge foundation in shared packages and the web harness | review |
+| **M1** | GitHub repo (D4), push and merge branches, CI live; v0.2.0 data converter | create repo or approve gh install |
+| **M2** | `apps/mobile` Expo skeleton: shell, Command, Settings on `storage-native`; first cloud build; first sideload | Expo account (free); Apple ID; iPhone model and iOS version |
+| **M3** | Apple Foundation Models module (availability, streaming, structured output) | eligible iPhone to test |
+| **M4** | Mobile parity: personality, knowledge library, import (PDFKit, Vision OCR), embeddings, memory screens | — |
+| **M5** | Agents: Fortress orchestrator, tool registry, permissions, MCP client, REA | REA details |
+| **M6** | MLX Swift models; Dashboard (D9); progression (D10, once specified) | spec for D10 |
+
+## 12. Updated acceptance tests (migration)
+
+| # | Test |
+|---|---|
+| T1 | All existing tests (149 + this branch's) still pass after each migration step |
+| T2 | `core`, `ingest` and `providers` are imported by `apps/mobile` with no changes to their source |
+| T3 | The storage test suite passes against both `storage-web` and `storage-native` |
+| T4 | A `.fortress` export from the browser imports on the iPhone with identical data |
+| T5 | The app installs on the owner's iPhone from a cloud build, signed with a free Apple ID, and launches offline (airplane mode) |
+| T6 | With every network switch off, no request leaves the phone (proxy-checked on LAN) |
+| T7 | Foundation Models: availability reported correctly on an eligible and an ineligible device; streaming and Stop work; no fallback to LM Studio when it fails |
+| T8 | LM Studio on the LAN works only after Local network is on, and is audited |
+| T9 | An MCP tool marked destructive always asks, and the approval is audited |
+| T10 | The architecture lint covers the new packages (network APIs only in egress packages) |
+| T11 | Provisioning expiry is documented and the refresh procedure works |
+
+## 13. Phased migration proposal (awaiting approval)
+
+1. **M1: repository safety.** Remote on GitHub, branches pushed, CI green, merged to `main`.
+2. **M2a: shared-package readiness.** Rename `providers-web` → `providers`; split `egress`
+   core logic from the browser `fetch` wiring; extend the lint. Tests prove no behaviour change.
+3. **M2b: `storage-native`.** expo-sqlite `SqlDriver`; run the shared storage tests against it
+   (in a Jest environment with expo-sqlite's test shim, or on device).
+4. **M2c: `apps/mobile` skeleton.** Expo app in its own workspace (no root install impact
+   until then), theme ported, Command + Settings in RN, mock + LM Studio providers.
+5. **M2d: first build and sideload.** EAS (or GitHub Actions macOS) unsigned `.ipa` →
+   AltStore/Sideloadly with a free Apple ID → installs and runs offline. Document the 7-day refresh.
+6. **M3 onward** as in §11, each step with its own tests and commit.
+
+Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.
