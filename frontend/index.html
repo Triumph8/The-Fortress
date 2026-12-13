@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Fortress</title>
+  <link rel="icon" href="assets/crystal.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/fortress.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <svg class="crystal" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#f2fbff"/><stop offset="1" stop-color="#5fe1ff"/>
+            </linearGradient>
+            <linearGradient id="cg2" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#9fe9ff"/><stop offset="1" stop-color="#1b5f9e"/>
+            </linearGradient>
+          </defs>
+          <polygon points="32,3 44,22 32,61 20,22" fill="url(#cg1)" opacity=".95"/>
+          <polygon points="32,3 44,22 32,61" fill="url(#cg2)" opacity=".75"/>
+          <polygon points="14,18 22,26 18,50 9,30" fill="url(#cg2)" opacity=".7"/>
+          <polygon points="50,18 55,30 46,50 42,26" fill="url(#cg1)" opacity=".6"/>
+          <line x1="20" y1="22" x2="44" y2="22" stroke="#e8f8ff" stroke-width=".8" opacity=".8"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-the">The</span>
+          <span class="brand-name">Fortress</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a href="#/command" data-view="command"><span class="glyph">◇</span>Command</a>
+        <a href="#/projects" data-view="projects"><span class="glyph">▱</span>Projects</a>
+        <a href="#/knowledge" data-view="knowledge"><span class="glyph">▤</span>Knowledge</a>
+        <a href="#/memory" data-view="memory"><span class="glyph">◈</span>Memory</a>
+        <a href="#/agents" data-view="agents"><span class="glyph">⬡</span>Agents</a>
+        <a href="#/settings" data-view="settings"><span class="glyph">⚙</span>Settings</a>
+      </nav>
+
+      <div class="status" id="status">
+        <div class="status-row"><span class="dot" id="dot-core"></span><span>Core</span><span class="status-val" id="val-core">checking…</span></div>
+        <div class="status-row"><span class="dot" id="dot-ai"></span><span>AI link</span><span class="status-val" id="val-ai">—</span></div>
+        <div class="version" id="version"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="view-title">Command</h1>
+          <p id="view-sub" class="sub"></p>
+        </div>
+        <div id="view-actions" class="actions"></div>
+      </header>
+      <section id="view" class="view" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <dialog id="dialog" class="dialog">
+    <form method="dialog" id="dialog-form">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-fields"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="dialog-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="dialog-submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+-r requirements.txt
+# Testing only
+pytest==9.2.0
+httpx==0.29.0

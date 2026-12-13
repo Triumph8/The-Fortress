@@ -1,0 +1,14 @@
+[project]
+name = "the-fortress"
+version = "0.1.0"
+description = "A standalone, local-first personal AI operating system."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # starlette's TestClient prefers a newer httpx package; harmless for tests.
+    "ignore::DeprecationWarning:fastapi.testclient",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
