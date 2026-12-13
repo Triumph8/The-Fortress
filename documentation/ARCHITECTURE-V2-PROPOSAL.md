@@ -1,0 +1,460 @@
+# The Fortress: Architecture v2 (proposal)
+
+**Status:** proposed, awaiting approval. Nothing in this document has been implemented yet.
+**Supersedes, when approved:** the Python/FastAPI architecture of v0.1–v0.2 (`documentation/ARCHITECTURE.md`).
+**Governed by:** *Final Architecture Decisions* (approved). Where this proposal goes
+beyond or conflicts with that document, it says so in §0 and asks for a decision.
+
+---
+
+## 0. Decisions needed before implementation
+
+These are the points where the approved decisions, the existing code and practical
+constraints meet. Each has a recommendation. None is applied until you approve it.
+
+| # | Question | Recommendation |
+|---|---|---|
+| D1 | **The existing Python/FastAPI app (v0.2.0).** The new direction makes a Windows server unnecessary at runtime. | Keep it, untouched, as a frozen reference: tag it `v0.2.0-python` and move it under `legacy/python-prototype/`. Port its schema, memory rules, prompt assembly, Markdown renderer and test cases into the new code. Do not delete it. Do not develop it further. |
+| D2 | **How shared logic is kept "portable".** TypeScript cannot run natively in SwiftUI without embedding a JavaScript engine. | **Contracts first, two implementations.** The language-neutral contracts (SQL schema, JSON Schemas, provider capability spec, export format, *conformance test vectors*) are the source of truth. TypeScript (prototype) and Swift (product) each implement them and must pass the same vectors. Rejected alternatives: running the TS core in JavaScriptCore on iOS (a bridge layer, hard to debug, streaming awkward), or Rust/Kotlin Multiplatform (heavy toolchains on this laptop). |
+| D3 | **Phase 1 scope.** Brief 1 asks for a prototype with every section; the approved rules say "one working vertical slice at a time" and sequence the foundation first. | Phase 1 = repository foundation + contracts + core + **one complete vertical slice** (Command conversation, persisted in SQLite, with the provider interface, policy gate and export/import). Phase 2 adds the other sections, ported from v0.2.0's design. Every screen that ships works; no placeholder screens. |
+| D4 | **GitHub.** No remote exists. The project currently lives in a folder this app made for the session, which is deleted with the session. | Create a **private** GitHub repository (you create it, or approve me to), push `main`, and work from there. Optionally use GitHub Codespaces as the browser-accessible environment (free monthly allowance; nothing permanent). Node 26 is already installed here, so local development also works without heavy installs. |
+| D5 | **Where LM Studio fits.** It runs on a computer, not the iPhone. | Classify it as **development infrastructure** with locality `local-network`. It is available in the browser prototype for testing real models (needs LM Studio's "Enable CORS"), is never required, and is off by default. It is not part of the iOS product unless you later ask for a "use my computer's model" option. |
+| D6 | **Network categories.** The approved rules forbid cloud by default; LM Studio over the LAN is neither on-device nor cloud. | Three localities: `on-device` (always allowed), `local-network` (separate opt-in), `internet` (cloud master switch, off by default). Each needs its own explicit enable. Nothing ever falls back across a locality boundary automatically. |
+| D7 | **IDs.** v0.2.0 uses integer IDs, which collide when data from two devices or exports is merged. | Use UUIDv7 (time-ordered) text IDs everywhere. Required for clean import/merge between the browser prototype and the iPhone. |
+| D8 | **macOS compilation.** "Do not begin native iOS compilation until a suitable macOS build environment is available." | Agree. Note for later: GitHub Actions macOS runners could compile and unit-test the Swift `FortressCore` package without owning a Mac (with a limited free allowance on private repos). That would still not test Apple Foundation Models, which need a real Apple Intelligence device. Proposed for a later decision, not now. |
+| D9 | **"Dashboard / System Status"** is a new section relative to v0.2.0. | Add it in Phase 2: provider availability and capabilities, network policy state, storage use, index health, last backup. |
+| D10 | **Gamification / progression data** is listed as Fortress-owned data but has no specification yet. | Reserve it in the data model (§3) with no implementation until you describe what it should do. |
+
+---
+
+## 1. Platforms and boundaries
+
+The brief asks that these be kept distinct. Every module in §2 belongs to exactly one of them.
+
+| Layer | What it is | Runs where | Required at runtime? |
+|---|---|---|---|
+| **Contracts** | Schemas, specs, test vectors. No code. | Nowhere (documents) | — |
+| **Browser prototype** | React + TypeScript app. Proves the design and UX. | Any modern browser, fully client-side. No server. | No (the iPhone app does not use it) |
+| **Native iOS application** | SwiftUI app. The product. | iPhone | Yes (it *is* the product) |
+| **On-device inference** | Apple Foundation Models; later MLX Swift / llama.cpp. | iPhone (only on capable devices) | No: the app must work without it |
+| **Optional remote services** | Cloud model APIs, sync, web tools. | Internet | No: off by default |
+| **Development infrastructure** | GitHub, Codespaces, CI, Claude Code, LM Studio, the v0.2.0 Python app. | Developer machines / cloud | **Never** |
+
+**Key consequence:** the browser prototype is not a client of a server. It holds its
+own SQLite database in the browser (origin-private file system) and calls model
+providers directly. This mirrors the iPhone app, which also holds its own database
+and calls on-device models directly. A Python server would teach the wrong shape.
+
+---
+
+## 2. Project structure, components and dependencies
+
+### 2.1 Repository layout (monorepo)
+
+```
+fortress/
+├─ contracts/                     # SOURCE OF TRUTH: language-neutral
+│  ├─ sqlite/migrations/          # 0001_init.sql, 0002_…  (run by both platforms)
+│  ├─ json-schema/                # entity + export-bundle schemas
+│  ├─ provider-spec.md            # §4, normative
+│  ├─ policy-spec.md              # §6–7, normative
+│  └─ conformance/                # test vectors: input → expected output (JSON)
+│     ├─ prompt-assembly/         #   e.g. budget 4096 tokens → which items survive
+│     ├─ memory-rules/            #   e.g. inferred memory without source → rejected
+│     ├─ policy/                  #   e.g. cloud off + remote provider → blocked
+│     └─ export-import/           #   bundle round-trips
+├─ packages/                      # TypeScript (browser prototype)
+│  ├─ core/                       # pure domain logic: no DOM, no fetch, no storage
+│  ├─ storage-web/                # SQLite (sqlite-wasm + OPFS) adapters + migration runner
+│  ├─ providers-web/              # provider implementations for the browser
+│  └─ egress-web/                 # the ONLY package allowed to touch the network
+├─ apps/
+│  ├─ web/                        # React UI (Vite). Depends on the packages above.
+│  └─ ios/                        # SwiftUI app + Swift packages (written later, compiled on macOS)
+│     ├─ FortressCore/            #   Swift mirror of packages/core, same conformance vectors
+│     ├─ FortressStorage/         #   SQLite via GRDB (or the sqlite3 C API)
+│     ├─ FortressProviders/       #   FoundationModels, MLX, remote
+│     └─ FortressApp/             #   SwiftUI
+├─ docs/                          # architecture, ADRs, platform limitations
+└─ legacy/python-prototype/       # v0.2.0, frozen (D1)
+```
+
+### 2.2 Dependency rules (enforced by lint and tests, not just convention)
+
+```
+apps/web ──▶ core, storage-web, providers-web, egress-web
+providers-web ──▶ core (interfaces), egress-web
+storage-web ──▶ core (interfaces)
+core ──▶ (nothing: no I/O of any kind)
+```
+
+* `core` is pure. It defines interfaces (`Repository`, `ModelProvider`, `Egress`,
+  `Clock`, `IdGenerator`) and receives implementations. This is what makes it
+  testable and what the Swift mirror copies.
+* Only `egress-web` may call `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`.
+  An ESLint `no-restricted-globals` rule fails the build elsewhere. The Swift side
+  applies the same rule: only `FortressEgress` imports `URLSession`.
+
+### 2.3 Dependencies (deliberately few)
+
+| Purpose | Browser prototype | iOS (later) |
+|---|---|---|
+| UI | React, React DOM | SwiftUI |
+| Language/build | TypeScript, Vite | Swift, Xcode |
+| Database | `@sqlite.org/sqlite-wasm` (official; includes FTS5; `opfs-sahpool` VFS needs no special server headers) | GRDB.swift or system `sqlite3` |
+| Tests | Vitest; Testing Library + jsdom for components | XCTest / Swift Testing |
+| Bundle zip | `fflate` (small, no dependencies) | Apple `Compression`, or a small zip library |
+| On-device AI | none in Phase 1 (see §4.5) | `FoundationModels`; later MLX Swift |
+
+No state-management library, router library or CSS framework in Phase 1; the
+hash router and design tokens from v0.2.0 are ported directly.
+
+---
+
+## 3. Core data models
+
+Carried over from v0.2.0 where they worked, with four changes: UUIDv7 IDs (D7),
+explicit **provenance** on everything the user didn't type, **knowledge chunks**
+for retrieval, and **agent tool permissions**.
+
+### 3.1 Provenance (applies to memories and knowledge)
+
+The approved decisions require distinguishing four kinds of information:
+
+| `origin` | Meaning | Example | Enters model context? |
+|---|---|---|---|
+| `user_stated` | The user said or typed it as a fact | "I prefer metric units" | Yes, labelled "stated by user" |
+| `imported` | From source material the user supplied | a PDF's contents | Yes, as quoted source, labelled with the document |
+| `inferred` | A model proposed it | "User seems to like astronomy" | Only after the user confirms it; labelled "inferred, confirmed" |
+| `unverified` | Captured without confirmation (e.g. from a web tool later) | | No, until reviewed |
+
+Plus `review_status`: `pending` · `confirmed` · `rejected`; and `status`: `active` · `archived`.
+An `inferred` memory **must** cite its source (message or document ID). This is
+enforced in `core` and checked by conformance vectors. No memory is ever created
+silently. Nothing is seeded.
+
+### 3.2 Entities
+
+```
+Conversation   id, title, project_id?, agent_id?, archived, created_at, updated_at
+Message        id, conversation_id, role(user|assistant|system|tool), content,
+               provider_id?, model_id?, status(complete|partial|error), created_at
+Memory         id, content, category, origin, review_status, status, confidence?,
+               source_message_id?, source_document_id?, created_at, updated_at, reviewed_at?
+Project        id, name, description, status(active|paused|completed|archived), …
+Document       id, title, source(uri|filename), mime, content_hash, project_id?, tags[],
+               origin(imported|user_stated), created_at, updated_at
+Chunk          id, document_id, ordinal, text, token_estimate           (+ FTS5 index)
+Embedding      chunk_id, model_key, dimensions, vector(blob)           (rebuildable)
+Agent          id, name, description, instructions, persona_id?, provider_pref?,
+               model_pref?, temperature, tool_grants[], enabled
+ToolGrant      agent_id, tool_id, mode(allow|ask|deny)
+Persona        id, name, version, system_prompt, guardrails, source(bundled|user)
+ProviderConfig id, kind, locality, display_name, endpoint?, enabled, options(json)
+Setting        key, value(json)
+AuditEvent     id, at, kind(egress|tool|approval|data), detail(json)   (user-visible)
+Progression    reserved: schema to be specified (D10)
+```
+
+* **Derived data is rebuildable**: FTS indexes and embeddings are not exported. They
+  are regenerated on import, because embeddings depend on the model and platform.
+* **Deletion is real**: deleting a document deletes its chunks, embeddings and FTS
+  rows. "Forget" on a memory deletes it, not just hides it. Archive exists separately.
+
+### 3.3 Export / import bundle (`.fortress`)
+
+A zip containing `manifest.json` (format version, app version, created_at, counts),
+one `*.jsonl` file per entity, and `documents/` with original files. No indexes,
+no API keys, no audit-log secrets. Import validates against the JSON Schemas, shows
+a preview (counts, conflicts), then merges by ID: skip, replace or keep both. The same
+bundle opens in the browser prototype and the iPhone app. This is the portability guarantee.
+
+---
+
+## 4. Model-provider interface (normative summary of `contracts/provider-spec.md`)
+
+### 4.1 Interface
+
+```ts
+interface ModelProvider {
+  readonly id: string;                       // stable instance id
+  readonly kind: ProviderKind;               // 'apple-foundation' | 'mlx' | 'llama-cpp'
+                                             // | 'openai-compatible' | 'mock' | …
+  readonly locality: 'on-device' | 'local-network' | 'internet';
+  discover(): Promise<ProviderStatus>;       // cheap; safe to call often
+  generate(req: GenerateRequest, signal: AbortSignal): AsyncIterable<GenerateEvent>;
+}
+
+interface ProviderStatus {
+  availability: 'available' | 'unavailable' | 'preparing' | 'needs-user-action';
+  reason?: string;                           // e.g. 'device-not-eligible', 'model-downloading',
+                                             //      'apple-intelligence-off', 'server-unreachable'
+  models: ModelInfo[];
+}
+
+interface ModelInfo {
+  id: string;
+  contextWindow: number;                     // tokens; drives prompt budgeting
+  maxOutputTokens?: number;
+  capabilities: {
+    streaming: boolean;
+    structuredOutput: 'none' | 'json-mode' | 'json-schema' | 'guided';
+    toolCalling: boolean;
+    imageInput: boolean;
+  };
+}
+
+type GenerateEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'tool-call'; id: string; tool: string; arguments: unknown }
+  | { type: 'structured'; value: unknown }
+  | { type: 'done'; finishReason: 'stop' | 'length' | 'tool' | 'cancelled'; usage?: Usage }
+  | { type: 'error'; error: ProviderError };
+
+interface ProviderError {
+  code: 'unavailable' | 'context-overflow' | 'guardrail' | 'cancelled'
+      | 'network' | 'policy-blocked' | 'unsupported' | 'internal';
+  retryable: boolean;
+  message: string;
+}
+```
+
+The Swift mirror is a protocol with the same shape (`AsyncThrowingStream<GenerateEvent>`).
+
+### 4.2 Capability handling: the core never assumes
+
+| Capability missing | What `core` does instead |
+|---|---|
+| Streaming | Treats the single response as one `text` event. The UI is identical. |
+| Structured output | Asks for JSON in the prompt, parses, validates against the schema, retries once. Then it fails clearly. |
+| Tool calling | The agent runs without tools, and the UI says tools are unavailable with this model. No fake tool protocol in Phase 1. |
+| Large context | Prompt assembly budgets to `contextWindow` (see §5.3). Essential for Apple's on-device model, whose context is small (about 4K tokens at the time of writing). |
+
+### 4.3 Selection and fallback
+
+1. Use the agent's preferred provider/model if it is available **and** the policy allows it.
+2. Otherwise the user's default provider, under the same two conditions.
+3. Otherwise **no provider**: the message is saved, and the user sees why (unavailable,
+   not permitted, or not configured) and what they can do.
+
+Fallback may move between providers **of the same or a more local locality only**.
+It never moves from `on-device` to `local-network` or `internet`. A conformance
+vector checks this. The user can see which provider and model produced each reply.
+
+### 4.4 Planned providers
+
+| Provider | Platform | Locality | Phase |
+|---|---|---|---|
+| `mock`: deterministic, scripted, labelled "Test provider, not AI" | both | on-device | 1 (tests and demos) |
+| `openai-compatible` (LM Studio, llama.cpp server, Ollama /v1) | browser | local-network | 1 (dev, off by default) |
+| `remote` (hosted APIs, user-supplied key) | both | internet | 3, behind the cloud switch |
+| `apple-foundation` | iOS 26+ | on-device | 6–7 |
+| `mlx` / `llama-cpp` | iOS | on-device | 7 (investigation) |
+
+### 4.5 On-device inference: platform facts and limitations (to re-verify at implementation)
+
+* **Apple Foundation Models** (`FoundationModels` framework, iOS 26+): only on
+  Apple Intelligence–capable iPhones (iPhone 15 Pro and later at the time of writing),
+  with Apple Intelligence turned on and the model downloaded. Availability is reported
+  by `SystemLanguageModel.default.availability`, with reasons we map to `ProviderStatus`.
+  Offers streaming, guided generation (structured output via `@Generable`) and tool
+  calling. Small context window. On-device only; no data leaves the phone.
+* **MLX Swift / llama.cpp**: run open models on-device. Limits are memory (a 3B Q4 model
+  needs about 2 GB), thermal throttling and app size. Models must be downloaded by the
+  app, so they are an explicit user action with a size warning. The increased-memory
+  entitlement and its availability for sideloaded apps must be confirmed.
+* **Sideloading:** free Apple ID provisioning expires after 7 days and limits
+  entitlements; a paid developer account lasts a year. To verify before Phase 6.
+* **Browser prototype:** no in-browser model in Phase 1 (downloading models to this
+  laptop is excluded). Browser-native options (Chrome's built-in model, WebLLM) are
+  noted for later investigation only.
+
+---
+
+## 5. Memory and knowledge architecture
+
+### 5.1 Memory
+
+* Users add `user_stated` memories directly; they are active immediately.
+* Models may only **propose** `inferred` memories (with a source). They wait in a
+  review queue until the user confirms, edits or rejects them. Ported unchanged
+  from v0.2.0's tested rules, now as conformance vectors.
+* Memory extraction (a model proposing memories from conversations) is a later,
+  opt-in feature that uses this same review queue.
+
+### 5.2 Knowledge
+
+```
+import file ─▶ extract text ─▶ chunk (~400–800 tokens, overlapping) ─▶ store chunks
+                                                      ├─▶ FTS5 index (always, both platforms)
+                                                      └─▶ embeddings (when an embedding model is available)
+query ─▶ FTS5 candidates ∪ vector candidates ─▶ merge (reciprocal-rank fusion) ─▶ top-k chunks
+```
+
+* **Keyword search (FTS5) is the baseline.** It works everywhere, offline, with no model.
+* **Vector search is an enhancement.** Embeddings depend on the platform (on iOS,
+  candidates are Apple's `NaturalLanguage` sentence embeddings or a small MLX model;
+  in the browser, a small embedding model only if approved). Vectors are stored with
+  their `model_key`; changing models triggers re-indexing. For a personal library,
+  brute-force cosine similarity in SQLite rows is fast enough; a vector extension is
+  an optimisation for later.
+* Retrieved chunks enter the prompt as **quoted, untrusted source material** with
+  document titles, never as instructions (see §7.4).
+
+### 5.3 Prompt assembly (one function in `core`, mirrored in Swift)
+
+Inputs are ranked and fitted to the model's `contextWindow` minus a reply reserve:
+
+1. Persona and guardrails (never dropped)
+2. Agent instructions
+3. Confirmed memories (most relevant first)
+4. Retrieved knowledge chunks
+5. Conversation history (most recent first)
+
+When the budget is exceeded, the lowest priority items are trimmed first, and the
+UI shows what was left out. Token counts are estimates, with provider-reported
+counts used when available. Conformance vectors pin the behaviour at 4K, 8K and 32K budgets.
+
+---
+
+## 6. Offline and cloud enforcement
+
+**Default state:** fully offline. `on-device` providers only. `local-network` off.
+`internet` off.
+
+### 6.1 One gate for all network traffic
+
+```
+any module ──▶ Egress.request(destination, purpose, locality)
+                   │
+                   ├─ Policy.check(locality, purpose, settings) ── deny ─▶ ProviderError 'policy-blocked'
+                   │                                                      + AuditEvent
+                   └─ allow ─▶ fetch / URLSession ─▶ AuditEvent (destination, purpose, bytes)
+```
+
+* **Enforced structurally:** only the egress package can reach the network (§2.2 lint rule).
+* **Enforced by tests:** with cloud off, a test runs a full conversation, knowledge
+  search and export while `fetch` is stubbed to fail the test on any call.
+* **Visible to the user:** Settings → Network shows each locality switch, which
+  providers and tools use it, and the audit log of every outbound request.
+* **No silent fallback:** a failed local model produces a clear message, never a cloud call.
+* **Connectivity-dependent features** (remote providers, future web tools) check reachability
+  and say "needs internet" instead of failing obscurely.
+
+### 6.2 Settings
+
+| Setting | Default | Notes |
+|---|---|---|
+| `network.local_network.enabled` | off | LM Studio and other LAN servers |
+| `network.internet.enabled` | off | Master switch for all cloud features |
+| per-provider `enabled` | off for non-on-device | Each also needs its locality switch on |
+| `network.confirm_each_request` | off | Optional: ask before every internet call |
+
+---
+
+## 7. Security and permission model
+
+### 7.1 Agent tool permissions
+
+Every tool declares a **risk class**. Grants are per agent: `allow`, `ask` or `deny`.
+
+| Risk class | Examples | Allowed grant |
+|---|---|---|
+| `read` | search knowledge, read memory | allow / ask / deny |
+| `write-local` | create a note, propose a memory | allow / ask / deny |
+| `destructive` | delete data, overwrite files | **always ask** |
+| `external-communication` | send email or message, post | **always ask** |
+| `purchase` | anything that spends money | **always ask** |
+| `system-sensitive` | change settings, permissions, network policy | **always ask** |
+
+* The orchestrator enforces this, not the model. A model cannot grant itself permissions.
+* Approval prompts show the exact action and its arguments, and are recorded in the audit log.
+* REA and MCP tools are registered as tools with declared risk classes and localities,
+  so they pass through the same permission and egress gates.
+
+### 7.2 Secrets
+
+* API keys are never in exports, logs or source control.
+* iOS: Keychain.
+* Browser prototype: the key is held in memory for the session by default, or stored
+  locally only if the user ticks "remember on this browser", with a warning that browser
+  storage is not encrypted.
+
+### 7.3 Data at rest
+
+* iOS: Data Protection (`complete` class) on the database and documents.
+* Browser: OPFS is private to the site but **not encrypted**. This is a documented
+  limitation of the prototype, so real personal data belongs on the iPhone app.
+* Backups and exports are plain files under the user's control. Optional encryption is a later phase.
+
+### 7.4 Prompt injection
+
+Knowledge chunks, tool results and imported text are wrapped as quoted, untrusted
+material in the prompt. A tool call that arises in a turn which used untrusted
+material is downgraded to `ask`, even if its grant is `allow`.
+
+### 7.5 Identity
+
+The persona keeps a consistent simulated identity, influenced by C.S. Lewis, the
+System from Solo Leveling, the Fortress of Solitude and original Voltage characters.
+Its guardrails state that it does not claim literal consciousness. Personas are
+versioned data that the user can inspect and edit, with a bundled default.
+
+---
+
+## 8. Phase 1 implementation plan: foundation and first vertical slice
+
+**Goal:** a browser prototype where you can hold a conversation that is stored
+in SQLite in the browser, with a real provider interface, the network gate and
+export/import working end to end. No server.
+
+| Step | Work | Output |
+|---|---|---|
+| 1 | Monorepo scaffold: npm workspaces, TypeScript strict, Vite, Vitest, ESLint (with the egress rule), CI on GitHub Actions (Linux, cheap) | builds and tests run with one command |
+| 2 | Move v0.2.0 to `legacy/python-prototype/`, tag `v0.2.0-python` (D1) | nothing lost |
+| 3 | `contracts/`: migration `0001_init.sql`, JSON Schemas, provider and policy specs, first conformance vectors | source of truth exists |
+| 4 | `core`: entities, UUIDv7, memory rules, prompt assembly with budgeting, provider interface, selection and fallback, policy engine, export/import (format only) | pure, fully unit-tested |
+| 5 | `storage-web`: sqlite-wasm + OPFS in a worker, migration runner, repositories | data survives reloads |
+| 6 | `egress-web` + `providers-web`: `mock` provider; `openai-compatible` provider with streaming, behind the local-network switch | real streaming, policy-gated |
+| 7 | `apps/web`: Fortress shell (ported design), Command screen (threads, streaming, Stop, Markdown), Settings → Providers and Network, Export/Import | the vertical slice |
+| 8 | Docs: architecture, ADRs for D1–D10, platform-limitations page, contributor guide | documented |
+
+**Not in Phase 1** (Phase 2 onward): Projects, Knowledge, Memory, Agents and Dashboard screens;
+knowledge ingestion; remote providers; agents with tools; any Swift code.
+
+## 9. Phase 1 acceptance tests
+
+Each one is automated unless marked *(manual)*.
+
+**Foundation**
+1. `npm ci && npm test && npm run build` passes on a clean checkout, locally and in CI.
+2. Lint fails if any package other than `egress-web` uses `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`.
+3. `core` has no imports from DOM, storage or network packages (dependency check).
+
+**Contracts**
+4. Migration `0001` applies to an empty database and is idempotent.
+5. Every conformance vector passes in `core` (memory, policy, prompt assembly, export).
+
+**Data**
+6. A conversation and its messages survive a page reload (OPFS persistence).
+7. Export, then wipe, then import restores identical records. IDs and content match.
+8. Importing a bundle with an invalid schema is rejected without changing any data.
+9. Deleting a conversation removes its messages; the export no longer contains them.
+
+**Providers and policy**
+10. With no provider available, sending a message saves it and shows a reason, not an error.
+11. The `mock` provider streams; the UI shows pieces progressively; Stop keeps the partial reply, marked `partial`.
+12. With `local-network` off, the `openai-compatible` provider reports `policy-blocked`, and **zero** network calls are made (stubbed `fetch` asserts).
+13. With `local-network` on, the `openai-compatible` provider streams from a stub server, and an audit event is recorded.
+14. A failing local provider never triggers a provider of a less local locality (vector + test).
+15. Prompt assembly at a 4,096-token budget keeps persona and guardrails, trims history first, and reports what it dropped.
+
+**Interface**
+16. Command screen: create, rename, delete and switch conversations; Markdown renders safely (a reply containing `<script>` or `<img onerror>` creates no such elements).
+17. Settings shows the network switches (all off on first run), the providers with their status and capabilities, and the audit log.
+18. *(manual)* Fortress look and feel carried over from v0.2.0; usable at phone width (375 px), since the iPhone layout is the target.
+19. *(manual, optional)* With LM Studio running and CORS enabled, a real local model streams a reply.
+
+**Definition of done for Phase 1:** all automated tests above pass in CI, the
+manual checks are recorded in the phase report, and the documentation describes
+what exists. Nothing is presented as complete that is not.
