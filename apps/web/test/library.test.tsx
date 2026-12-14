@@ -87,7 +87,7 @@ describe("Library (knowledge architecture)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await screen.findByRole("heading", { name: "Field Manuals" });
     fireEvent.click(screen.getByRole("button", { name: "Rename / edit" }));
-    const edit = screen.getByLabelText("Edit collection");
+    const edit = await screen.findByLabelText("Edit collection"); // rendered after the click's update
     fireEvent.change(within(edit).getByLabelText("Name"), { target: { value: "Manuals" } });
     fireEvent.click(within(edit).getByRole("button", { name: "Save" }));
     await screen.findByRole("heading", { name: "Manuals" });
