@@ -16,6 +16,8 @@ export * from "./personality.ts";
 export * from "./chunking.ts";
 export * from "./retrieval.ts";
 export * from "./knowledge.ts";
+export * from "./tools.ts";
+export * from "./tools-builtin.ts";
 
 export const APP_VERSION = "0.4.0";
 export * from "./legacy.ts";

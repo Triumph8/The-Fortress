@@ -3,8 +3,8 @@
 import {
   type AuditEvent, BUNDLE_TABLES, type BundleData, type BundleTable, type Chunk, checkSetting, type Collection, type Conversation,
   type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, emptyBundleData, type FortressStore, type ImportCounts, type KnownIds,
-  type LibraryDocument, type Memory, type MergeStrategy, type Message, type Personality, type PersonalityVersion, type ProviderConfig,
-  type RetrievalEvent, type SearchFilter, type Settings, type SourceNote,
+  type LibraryDocument, type McpServer, type Memory, type MergeStrategy, type Message, type Personality, type PersonalityVersion, type ProviderConfig,
+  type RetrievalEvent, type SearchFilter, type Settings, type SourceNote, type ToolGrant,
 } from "@fortress/core";
 import type { Row, SqlDriver, SqlParam, Statement } from "./driver.ts";
 
@@ -78,6 +78,14 @@ const toConversationSettings = (r: Row): ConversationSettings => ({
   knowledge_mode: r.knowledge_mode as ConversationSettings["knowledge_mode"], collection_ids: json(r.collection_ids, []),
 });
 
+const toGrant = (r: Row): ToolGrant => ({
+  agent_id: String(r.agent_id), tool_id: String(r.tool_id), mode: r.mode as ToolGrant["mode"], updated_at: String(r.updated_at),
+});
+const toMcpServer = (r: Row): McpServer => ({
+  id: String(r.id), name: String(r.name), endpoint: String(r.endpoint), enabled: bool(r.enabled), tool_risks: json(r.tool_risks, {}),
+  tools: json(r.tools, []), created_at: String(r.created_at), updated_at: String(r.updated_at),
+});
+
 /* Column lists per table, in schema order: the only source of column names in SQL. */
 const COLUMNS = {
   conversations: ["id", "title", "archived", "created_at", "updated_at"],
@@ -96,20 +104,23 @@ const COLUMNS = {
   source_notes: ["id", "document_id", "chunk_id", "kind", "author", "text", "created_at"],
   retrieval_events: ["id", "at", "query", "mode", "collection_ids", "conversation_id", "message_id", "results"],
   conversation_settings: ["conversation_id", "agent_id", "project", "knowledge_mode", "collection_ids"],
+  tool_grants: ["agent_id", "tool_id", "mode", "updated_at"],
+  mcp_servers: ["id", "name", "endpoint", "enabled", "tool_risks", "tools", "created_at", "updated_at"],
 } as const satisfies Record<BundleTable, readonly string[]>;
 
 const PRIMARY_KEY: Partial<Record<BundleTable, string[]>> = {
   settings: ["key"],
   personality_versions: ["personality_id", "version"],
   conversation_settings: ["conversation_id"],
+  tool_grants: ["agent_id", "tool_id"],
 };
 const pkOf = (table: BundleTable) => PRIMARY_KEY[table] ?? ["id"];
-const JSON_COLUMNS = new Set(["options", "document", "problems", "collection_ids", "results"]);
+const JSON_COLUMNS = new Set(["options", "document", "problems", "collection_ids", "results", "tool_risks", "tools"]);
 
 /* Value as stored: booleans → 0/1, objects → JSON text. */
 const param = (table: BundleTable, column: string, v: unknown): SqlParam => {
   if (table === "settings" && column === "value") return JSON.stringify(v);
-  if (JSON_COLUMNS.has(column)) return JSON.stringify(v ?? (column === "options" ? {} : []));
+  if (JSON_COLUMNS.has(column)) return JSON.stringify(v ?? (column === "options" || column === "tool_risks" ? {} : []));
   if (typeof v === "boolean") return v ? 1 : 0;
   if (v === undefined) return null;
   return v as SqlParam;
@@ -154,7 +165,7 @@ function filterSql(f: SearchFilter): { sql: string; params: SqlParam[] } | null 
 /* Children before parents, so foreign keys hold at every step. */
 const WIPE: Statement[] = [
   "retrieval_events", "conversation_settings", "source_notes", "chunk_embeddings", "chunks", "document_files", "documents", "collections",
-  "memories", "messages", "conversations", "personality_versions",
+  "memories", "messages", "conversations", "tool_grants", "mcp_servers", "personality_versions",
 ].map((t) => ({ sql: `DELETE FROM ${t}` })).concat(
   { sql: "DELETE FROM personalities WHERE kind = 'agent'" },
   ...["personalities", "provider_configs", "settings", "audit_events"].map((t) => ({ sql: `DELETE FROM ${t}` })),
@@ -422,6 +433,35 @@ export class SqliteStore implements FortressStore {
   }
 
   /* ---------------------------------------------------------- audit */
+  /* ---------------------------------------------------------- tools */
+  async listToolGrants(agentId?: string) {
+    const rows = agentId
+      ? await this.db.query("SELECT * FROM tool_grants WHERE agent_id = ? ORDER BY tool_id", [agentId])
+      : await this.db.query("SELECT * FROM tool_grants ORDER BY agent_id, tool_id");
+    return rows.map(toGrant);
+  }
+  async putToolGrant(g: ToolGrant) {
+    await this.db.batch([upsert("tool_grants", g, "update")]);
+  }
+  async deleteToolGrant(agentId: string, toolId: string) {
+    await this.db.batch([{ sql: "DELETE FROM tool_grants WHERE agent_id = ? AND tool_id = ?", params: [agentId, toolId] }]);
+  }
+  async listMcpServers() {
+    return (await this.db.query("SELECT * FROM mcp_servers ORDER BY created_at, id")).map(toMcpServer);
+  }
+  async getMcpServer(id: string) {
+    return this.one("SELECT * FROM mcp_servers WHERE id = ?", [id], toMcpServer);
+  }
+  async upsertMcpServer(s: McpServer) {
+    await this.db.batch([upsert("mcp_servers", s, "update")]);
+  }
+  async deleteMcpServer(id: string) {
+    await this.db.batch([
+      { sql: "DELETE FROM tool_grants WHERE tool_id LIKE ?", params: [`mcp.${id}.%`] },
+      { sql: "DELETE FROM mcp_servers WHERE id = ?", params: [id] },
+    ]);
+  }
+
   async appendAudit(e: AuditEvent) {
     await this.db.batch([{
       sql: "INSERT INTO audit_events (id, at, kind, detail) VALUES (?, ?, ?, ?)",
@@ -461,6 +501,8 @@ export class SqliteStore implements FortressStore {
     data.source_notes = (await q("SELECT * FROM source_notes ORDER BY id")).map(toNote);
     data.retrieval_events = (await q("SELECT * FROM retrieval_events ORDER BY id")).map(toRetrieval);
     data.conversation_settings = (await q("SELECT * FROM conversation_settings ORDER BY conversation_id")).map(toConversationSettings);
+    data.tool_grants = (await q("SELECT * FROM tool_grants ORDER BY agent_id, tool_id")).map(toGrant);
+    data.mcp_servers = (await q("SELECT * FROM mcp_servers ORDER BY id")).map(toMcpServer);
     for (const r of await q("SELECT document_id AS id, bytes FROM document_files")) data.originals[String(r.id)] = bytes(r.bytes);
     return data;
   }

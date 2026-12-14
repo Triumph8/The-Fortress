@@ -37,14 +37,16 @@ interface GenerateRequest {
   temperature?: number;
   maxOutputTokens?: number;
   responseSchema?: ResponseSchema;     // structured output, §5 (added in M3)
+  tools?: ToolChannel;                 // tool calling, tools-spec.md §6 (added in M5)
 }
 
 type GenerateEvent =
   | { type: 'text'; delta: string }
   | { type: 'structured'; value: unknown }   // §5 (added in M3)
+  | { type: 'tool-call'; id: string; name: string; arguments: unknown }   // tools-spec §6 (M5)
+  | { type: 'tool-result'; id: string; ok: boolean }                      // tools-spec §6 (M5)
   | { type: 'done'; finishReason: 'stop' | 'length' | 'cancelled'; model: string }
   | { type: 'error'; error: ProviderError };
-// M5 adds { type: 'tool-call' } with the tool bridge.
 
 interface ProviderError {
   code: 'unavailable' | 'context-overflow' | 'guardrail' | 'cancelled'
@@ -77,7 +79,7 @@ Swift task cancellation.
 
 | Kind | Locality | Notes |
 |---|---|---|
-| `mock` | on-device | Deterministic test provider. Its single model is `fortress-mock`, contextWindow 4096, streaming only. Its replies say they come from the test provider. **It is not AI.** |
+| `mock` | on-device | Deterministic test provider. Its single model is `fortress-mock`, contextWindow 4096, streaming, tool calling only through `/tool` (§4). Its replies say they come from the test provider. **It is not AI.** |
 | `openai-compatible` | from endpoint | LM Studio, llama.cpp server, Ollama `/v1`. `GET {endpoint}/models`, `POST {endpoint}/chat/completions` with `stream: true`. Options: `default_model`, `context_window` (default 4096). Capabilities reported conservatively: streaming true, structuredOutput 'none', toolCalling false. Answers a structured request with `unsupported`. |
 | `apple-foundation` | on-device | Apple's on-device model (FoundationModels, iOS 26+), only in the iPhone app (elsewhere `buildProvider` gives null). One model, `apple-on-device`, context from iOS (`contextSize`, iOS 26.4+) or 4096. Capabilities: streaming true, structuredOutput 'guided', toolCalling false until M5, imageInput false. Unavailable reasons: `device-not-eligible` → unavailable, `apple-intelligence-off` → needs-user-action, `model-not-ready` → preparing, `ios-too-old` → unavailable. System messages become the session's instructions; earlier turns its transcript. Errors: context window → `context-overflow`; guardrail or refusal → `guardrail`; assets not ready or rate limited → `unavailable` (retryable); unsupported language or guide → `unsupported`; anything else → `internal`. Stop cancels the Swift task. |
 
@@ -94,6 +96,11 @@ Test provider (not AI). You said: "<m>"
 split into pieces at every space (each piece keeps its trailing space), one `text`
 event per piece, then `done` with `finishReason: 'stop'` and `model: 'fortress-mock'`.
 If `m` is exactly `/fail`, it yields `error` with code `internal` after the first piece.
+
+If `m` is `/tool <name> <JSON arguments?>` and the request has tools, it first yields
+`tool-call` (id `call-1`), awaits the orchestrator's answer, yields `tool-result`, and the reply is
+`Test provider (not AI). <name> returned: "<result>"` (or `failed:`), the result cut to 200
+characters. Arguments that are not JSON are passed as a string (and then refused as not matching).
 
 ## 5. Structured output (M3)
 

@@ -1,0 +1,64 @@
+[
+  {
+    "name": "the user's choice wins over annotations",
+    "input": {
+      "annotations": {
+        "destructiveHint": true
+      },
+      "user": "read"
+    },
+    "expected": "read"
+  },
+  {
+    "name": "destructiveHint",
+    "input": {
+      "annotations": {
+        "destructiveHint": true,
+        "readOnlyHint": true
+      }
+    },
+    "expected": "destructive"
+  },
+  {
+    "name": "readOnlyHint",
+    "input": {
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    "expected": "read"
+  },
+  {
+    "name": "openWorldHint without readOnly",
+    "input": {
+      "annotations": {
+        "openWorldHint": true
+      }
+    },
+    "expected": "external-communication"
+  },
+  {
+    "name": "readOnly and openWorld is still read",
+    "input": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    "expected": "read"
+  },
+  {
+    "name": "no annotations is system-sensitive",
+    "input": {},
+    "expected": "system-sensitive"
+  },
+  {
+    "name": "destructiveHint false and nothing else is system-sensitive",
+    "input": {
+      "annotations": {
+        "destructiveHint": false
+      }
+    },
+    "expected": "system-sensitive"
+  }
+]

@@ -5,7 +5,7 @@ import { openMemoryDriver } from "@fortress/storage-web/memory";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { startStub } from "../../egress/test/stub-server.ts";
-import { buildProvider, embeddingAccess, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
+import { buildProvider, embeddingAccess, MOCK_MODEL, MockProvider, OpenAICompatibleProvider } from "../src/index.ts";
 
 const never = { aborted: false, addEventListener() {}, removeEventListener() {} };
 const collect = async <T>(g: AsyncIterable<T>) => { const o: T[] = []; for await (const x of g) o.push(x); return o; };
@@ -44,7 +44,7 @@ describe("mock provider (provider-spec §4)", () => {
   it("is on-device and reports its one model", async () => {
     const p = new MockProvider("mock");
     expect(p.locality).toBe("on-device");
-    expect((await p.discover()).models).toMatchObject([{ id: "fortress-mock", contextWindow: 4096, capabilities: { streaming: true, toolCalling: false } }]);
+    expect((await p.discover()).models).toMatchObject([{ id: "fortress-mock", contextWindow: 4096, capabilities: { streaming: true, toolCalling: true } }]);
   });
 });
 
@@ -136,5 +136,36 @@ describe("embeddings (OpenAI-compatible)", () => {
     const access = embeddingAccess(config("http://192.168.1.50:1234/v1", { embedding_model: "m" }), egressWith({}));
     if (!access.available) throw new Error(access.reason);
     await expect(access.provider.embed(["x"])).rejects.toThrow(/local network/i);
+  });
+});
+
+describe("MockProvider /tool (tools-spec §6)", () => {
+  const channel = (outcome: { ok: boolean; content: string }) => {
+    const calls: unknown[] = [];
+    return { calls, tools: { definitions: [{ name: "current_time", description: "", parameters: { type: "object", properties: {} } }], call: async (c: unknown) => (calls.push(c), outcome) } };
+  };
+  const run = async (p: MockProvider, content: string, tools?: ReturnType<typeof channel>["tools"]) => {
+    const events: { type: string; [k: string]: unknown }[] = [];
+    for await (const e of p.generate({ model: MOCK_MODEL, messages: [{ role: "user", content }], ...(tools ? { tools } : {}) }, new AbortController().signal)) events.push(e);
+    return events;
+  };
+
+  it("calls the named tool once with the JSON arguments and reports the result", async () => {
+    const ch = channel({ ok: true, content: "2026-12-14T10:00:00.000Z" });
+    const events = await run(new MockProvider("m"), '/tool current_time {"x": 1}', ch.tools);
+    expect(ch.calls).toEqual([{ id: "call-1", name: "current_time", arguments: { x: 1 } }]);
+    expect(events.slice(0, 2)).toEqual([
+      { type: "tool-call", id: "call-1", name: "current_time", arguments: { x: 1 } },
+      { type: "tool-result", id: "call-1", ok: true },
+    ]);
+    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe('Test provider (not AI). current_time returned: "2026-12-14T10:00:00.000Z"');
+  });
+
+  it("says when the tool failed, and without tools just echoes", async () => {
+    const ch = channel({ ok: false, content: "The user did not allow this call (you declined it)." });
+    const failed = await run(new MockProvider("m"), "/tool current_time", ch.tools);
+    expect(failed.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe('Test provider (not AI). current_time failed: "The user did not allow this call (you declined it)."');
+    const plain = await run(new MockProvider("m"), "/tool current_time");
+    expect(plain.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe('Test provider (not AI). You said: "/tool current_time"');
   });
 });

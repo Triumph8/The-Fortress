@@ -7,6 +7,7 @@ import conversationSettingsSchema from "../../../contracts/json-schema/conversat
 import conversationSchema from "../../../contracts/json-schema/conversation.schema.json";
 import documentSchema from "../../../contracts/json-schema/document.schema.json";
 import manifestSchema from "../../../contracts/json-schema/manifest.schema.json";
+import mcpServerSchema from "../../../contracts/json-schema/mcp-server.schema.json";
 import memorySchema from "../../../contracts/json-schema/memory.schema.json";
 import messageSchema from "../../../contracts/json-schema/message.schema.json";
 import personalityVersionSchema from "../../../contracts/json-schema/personality-version.schema.json";
@@ -15,15 +16,17 @@ import providerConfigSchema from "../../../contracts/json-schema/provider-config
 import retrievalEventSchema from "../../../contracts/json-schema/retrieval-event.schema.json";
 import settingSchema from "../../../contracts/json-schema/setting.schema.json";
 import sourceNoteSchema from "../../../contracts/json-schema/source-note.schema.json";
+import toolGrantSchema from "../../../contracts/json-schema/tool-grant.schema.json";
 import { checkPersonalityDocument } from "./personality.ts";
 import { type Schema, validate } from "./schema.ts";
+import type { McpServer, ToolGrant } from "./tools.ts";
 import type {
   Chunk, Collection, Conversation, ConversationSettings, Iso, LibraryDocument, Memory, Message, Personality, PersonalityVersion,
   ProviderConfig, RetrievalEvent, SourceNote,
 } from "./types.ts";
 
 export const BUNDLE_FORMAT = "fortress-bundle";
-export const BUNDLE_FORMAT_VERSION = 2;
+export const BUNDLE_FORMAT_VERSION = 3;
 
 export interface SettingRow {
   key: string;
@@ -44,6 +47,8 @@ export interface BundleTables {
   source_notes: SourceNote[];
   retrieval_events: RetrievalEvent[];
   conversation_settings: ConversationSettings[];
+  tool_grants: ToolGrant[]; // v3
+  mcp_servers: McpServer[]; // v3
 }
 
 export interface BundleData extends BundleTables {
@@ -54,7 +59,7 @@ export type BundleTable = keyof BundleTables;
 /* In dependency order: a table only refers to tables before it. */
 export const BUNDLE_TABLES: BundleTable[] = [
   "conversations", "messages", "personalities", "personality_versions", "memories", "provider_configs", "settings",
-  "collections", "documents", "chunks", "source_notes", "retrieval_events", "conversation_settings",
+  "collections", "documents", "chunks", "source_notes", "retrieval_events", "conversation_settings", "tool_grants", "mcp_servers",
 ];
 
 export const emptyBundleData = (): BundleData => ({
@@ -76,6 +81,8 @@ const SCHEMAS: Record<BundleTable, Schema> = {
   source_notes: sourceNoteSchema as Schema,
   retrieval_events: retrievalEventSchema as Schema,
   conversation_settings: conversationSettingsSchema as Schema,
+  tool_grants: toolGrantSchema as Schema,
+  mcp_servers: mcpServerSchema as Schema,
 };
 
 export interface Manifest {
@@ -95,6 +102,7 @@ export function rowKey(table: BundleTable, row: object): string {
   if (table === "settings") return String(r.key);
   if (table === "personality_versions") return `${r.personality_id}/${String(r.version).padStart(10, "0")}`;
   if (table === "conversation_settings") return String(r.conversation_id);
+  if (table === "tool_grants") return `${r.agent_id}/${r.tool_id}`;
   return String(r.id);
 }
 
@@ -229,6 +237,7 @@ export function parseBundle(files: Record<string, string | Uint8Array>, known: K
       e.conversation_id !== null && !conversationIds.has(e.conversation_id) ? `Retrieval ${e.id} refers to a conversation that does not exist.`
       : e.message_id !== null && !messageIds.has(e.message_id) ? `Retrieval ${e.id} refers to a message that does not exist.`
       : null],
+    ["tool_grants", (g: ToolGrant) => (kinds.has(g.agent_id) ? null : `A tool permission refers to agent ${g.agent_id}, which does not exist.`)],
     ["conversation_settings", (s: ConversationSettings) =>
       !conversationIds.has(s.conversation_id) ? `Settings refer to conversation ${s.conversation_id}, which does not exist.`
       : s.agent_id !== null && !kinds.has(s.agent_id) ? `Conversation settings refer to an agent that does not exist.`
@@ -250,8 +259,10 @@ export function parseBundle(files: Record<string, string | Uint8Array>, known: K
     data.originals[id] = value;
   }
 
-  // Importing a file must never switch on a network connection.
+  // Importing a file must never switch on a network connection, nor widen a permission.
   data.provider_configs = data.provider_configs.map((p) => ({ ...p, enabled: false }));
+  data.mcp_servers = data.mcp_servers.map((s) => ({ ...s, enabled: false }));
+  data.tool_grants = data.tool_grants.map((g) => (g.mode === "allow" ? { ...g, mode: "ask" } : g));
   return { ok: true, manifest: manifest as Manifest, data };
 }
 

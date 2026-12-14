@@ -1,0 +1,320 @@
+[
+  {
+    "name": "built-in read with no grant runs",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "run",
+      "reason": "allowed"
+    }
+  },
+  {
+    "name": "MCP read with no grant asks",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "grant-asks"
+    }
+  },
+  {
+    "name": "read allowed but the turn used outside material asks",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "untrusted-context"
+    }
+  },
+  {
+    "name": "read denied is denied",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "deny",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "write-local with no grant asks",
+    "input": {
+      "risk": "write-local",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "grant-asks"
+    }
+  },
+  {
+    "name": "write-local allowed runs",
+    "input": {
+      "risk": "write-local",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "run",
+      "reason": "allowed"
+    }
+  },
+  {
+    "name": "write-local allowed in a tainted turn asks",
+    "input": {
+      "risk": "write-local",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "untrusted-context"
+    }
+  },
+  {
+    "name": "destructive stored as allow still asks",
+    "input": {
+      "risk": "destructive",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "destructive with no grant asks",
+    "input": {
+      "risk": "destructive",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "destructive denied is denied",
+    "input": {
+      "risk": "destructive",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": "deny",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "external-communication stored as allow still asks",
+    "input": {
+      "risk": "external-communication",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "external-communication with no grant asks",
+    "input": {
+      "risk": "external-communication",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "external-communication denied is denied",
+    "input": {
+      "risk": "external-communication",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": "deny",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "purchase stored as allow still asks",
+    "input": {
+      "risk": "purchase",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "purchase with no grant asks",
+    "input": {
+      "risk": "purchase",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "purchase denied is denied",
+    "input": {
+      "risk": "purchase",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": "deny",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "system-sensitive stored as allow still asks",
+    "input": {
+      "risk": "system-sensitive",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "allow",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "system-sensitive with no grant asks",
+    "input": {
+      "risk": "system-sensitive",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "system-sensitive denied is denied",
+    "input": {
+      "risk": "system-sensitive",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": "deny",
+      "tainted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "ask grant asks even when clean",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "builtin"
+      },
+      "stored": "ask",
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "grant-asks"
+    }
+  }
+]

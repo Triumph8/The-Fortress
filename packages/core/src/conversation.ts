@@ -1,16 +1,23 @@
 /* The conversation turn: save the user's message, choose a provider under the
    network policy, assemble the prompt within the model's context, stream the reply,
-   and always save what arrived. */
+   and always save what arrived. With a model that can call tools, this is also the
+   orchestrator (contracts/tools-spec.md): it offers the agent's tools, decides each call,
+   asks the user when the rules say so, runs the tool and records it. */
 
 import type { IdGenerator } from "./ids.ts";
 import type { KnowledgeService, SearchHit, SearchResponse } from "./knowledge.ts";
 import { contextMemories } from "./memory.ts";
-import type { PersonalityService } from "./personality.ts";
+import { DEFAULT_PERSONALITY_ID, type PersonalityService } from "./personality.ts";
 import { selectProvider } from "./policy.ts";
 import { assemblePrompt, type PromptReport } from "./prompt.ts";
-import type { CancelSignal, ModelInfo, ModelProvider, ProviderStatus } from "./provider.ts";
+import type { CancelSignal, ModelInfo, ModelProvider, ProviderStatus, ToolCallRequest, ToolChannel, ToolOutcome } from "./provider.ts";
+import { validate } from "./schema.ts";
 import { withDefaults } from "./settings.ts";
 import type { FortressStore } from "./store.ts";
+import {
+  type Approver, decideToolCall, MAX_TOOL_CALLS, MAX_TOOL_OUTPUT, cutOutput, REASON_TEXT, resultForModel, type ToolContext, type ToolImpl,
+  type ToolRecord, type ToolSource,
+} from "./tools.ts";
 import type { Clock, Message, Persona, ProviderConfig } from "./types.ts";
 import { isoFromMs } from "./types.ts";
 
@@ -38,9 +45,12 @@ export type NoticeCode =
 
 export type ChatEvent =
   | { type: "user"; message: Message }
-  | { type: "meta"; providerId: string; providerName: string; model: string; fallback: boolean; prompt: PromptReport }
+  /* tools: the names offered to the model; null when the model cannot call tools. */
+  | { type: "meta"; providerId: string; providerName: string; model: string; fallback: boolean; prompt: PromptReport; tools: string[] | null }
   | { type: "sources"; hits: SearchHit[]; semantic: SearchResponse["semantic"]; included: number }
   | { type: "delta"; text: string }
+  | { type: "tool-start"; name: string; title: string }
+  | { type: "tool"; message: Message }
   | { type: "notice"; code: NoticeCode; message: string }
   | { type: "done"; message: Message | null };
 
@@ -55,6 +65,13 @@ export interface ConversationDeps {
   personalities?: PersonalityService;
   /* When present, conversations with the library switched on retrieve reference passages. */
   knowledge?: KnowledgeService;
+  /* When present, models that can call tools are offered these sources' tools. */
+  tools?: ToolSource[];
+}
+
+export interface SendOptions {
+  /* Asks the user about a tool call; without one, calls that need asking are not run. */
+  approve?: Approver;
 }
 
 const KNOWLEDGE_RESULTS = 6;
@@ -98,7 +115,7 @@ export class ConversationService {
     );
   }
 
-  async *send(conversationId: string, content: string, signal: CancelSignal): AsyncGenerator<ChatEvent> {
+  async *send(conversationId: string, content: string, signal: CancelSignal, opts: SendOptions = {}): AsyncGenerator<ChatEvent> {
     const { store } = this.d;
     const conversation = await store.getConversation(conversationId);
     if (!conversation) throw new Error("Conversation not found");
@@ -163,17 +180,25 @@ export class ConversationService {
       history,
       current: text,
     });
+    const included = retrieved ? retrieved.hits.length - prompt.report.dropped.knowledge : 0;
     if (retrieved) {
-      yield { type: "sources", hits: retrieved.hits, semantic: retrieved.semantic, included: retrieved.hits.length - prompt.report.dropped.knowledge };
+      yield { type: "sources", hits: retrieved.hits, semantic: retrieved.semantic, included };
     }
     if (!prompt.ok) {
       yield { type: "notice", code: "context-overflow", message: `Your message is too long for ${model} (context of about ${modelInfo.contextWindow} tokens). It was saved, but not sent.` };
       yield { type: "done", message: null };
       return;
     }
+    const toolRun = prompt.ok && modelInfo.capabilities.toolCalling && this.d.tools?.length
+      ? await this.toolChannel({
+        conversationId, userMessageId: userMessage.id, project: cs.project,
+        agentId: cs.agent_id ?? (settings.active_personality_id as string | null) ?? DEFAULT_PERSONALITY_ID,
+        collections: cs.knowledge_mode === "off" ? null : collections ?? [], signal,
+      }, included > 0, opts.approve)
+      : null;
     yield {
       type: "meta", providerId: chosen.handle.config.id, providerName: chosen.handle.config.display_name,
-      model, fallback: selection.fallback, prompt: prompt.report,
+      model, fallback: selection.fallback, prompt: prompt.report, tools: toolRun ? toolRun.channel.definitions.map((t) => t.name) : null,
     };
 
     let reply = "";
@@ -193,10 +218,17 @@ export class ConversationService {
     };
 
     try {
-      for await (const ev of chosen.handle.provider.generate({ model, messages: prompt.messages }, signal)) {
+      const request = { model, messages: prompt.messages, ...(toolRun?.channel.definitions.length ? { tools: toolRun.channel } : {}) };
+      for await (const ev of chosen.handle.provider.generate(request, signal)) {
         if (ev.type === "text") {
           reply += ev.delta;
           yield { type: "delta", text: ev.delta };
+        } else if (ev.type === "tool-call") {
+          const impl = toolRun?.byName.get(ev.name);
+          yield { type: "tool-start", name: ev.name, title: impl?.definition.title ?? ev.name };
+        } else if (ev.type === "tool-result") {
+          const m = toolRun?.records.get(ev.id);
+          if (m) yield { type: "tool", message: m };
         } else if (ev.type === "done") {
           replyModel = ev.model || model;
           if (ev.finishReason === "cancelled") status = "partial";
@@ -219,5 +251,91 @@ export class ConversationService {
         await persist();
       }
     }
+  }
+
+  /* The tools offered this turn and the orchestrator that handles each call (tools-spec §3–§5). */
+  private async toolChannel(ctx: ToolContext, taintedAtStart: boolean, approve: Approver | undefined) {
+    const { store } = this.d;
+    const grants = new Map((await store.listToolGrants(ctx.agentId ?? undefined)).map((g) => [g.tool_id, g.mode]));
+    const byName = new Map<string, ToolImpl>();
+    for (const source of this.d.tools ?? []) {
+      for (const impl of await source.list(ctx)) {
+        if (byName.has(impl.definition.name)) continue; // names are unique per request; the first source wins
+        if (decideToolCall(impl.definition, grants.get(impl.definition.id), false).decision === "deny") continue;
+        byName.set(impl.definition.name, impl);
+      }
+    }
+    const records = new Map<string, Message>();
+    let tainted = taintedAtStart;
+    let calls = 0;
+
+    const audit = (kind: "tool" | "approval", detail: Record<string, unknown>) =>
+      store.appendAudit({ id: this.d.ids.next(), at: this.now(), kind, detail });
+    const record = async (callId: string, r: ToolRecord) => {
+      const m: Message = {
+        id: this.d.ids.next(), conversation_id: ctx.conversationId, role: "tool", content: JSON.stringify({ ...r, output: cutOutput(r.output, MAX_TOOL_OUTPUT) }),
+        provider_id: null, model_id: null, status: r.status === "error" ? "error" : "complete", created_at: this.now(),
+      };
+      await store.insertMessage(m);
+      records.set(callId, m);
+    };
+
+    const call = async (c: ToolCallRequest, signal: CancelSignal): Promise<ToolOutcome> => {
+      const impl = byName.get(c.name);
+      const args = (c.arguments && typeof c.arguments === "object" && !Array.isArray(c.arguments) ? c.arguments : {}) as Record<string, unknown>;
+      const base = { tool: impl?.definition.id ?? c.name, title: impl?.definition.title ?? c.name, arguments: c.arguments };
+      const fail = async (message: string, extra: Partial<ToolRecord> = {}): Promise<ToolOutcome> => {
+        await record(c.id, { ...base, decision: "deny", reason: "allowed", approved: null, status: "error", output: message, ...extra });
+        return { ok: false, content: `Error: ${message}` };
+      };
+      if (++calls > MAX_TOOL_CALLS) return fail("Tool limit reached for this message.");
+      if (!impl) return fail(`There is no tool named ${c.name}.`);
+      const problem = typeof c.arguments === "object" && c.arguments !== null && !Array.isArray(c.arguments)
+        ? validate(impl.definition.parameters, c.arguments)
+        : "the arguments must be an object";
+      if (problem) return fail(`The arguments do not match ${c.name}'s parameters (${problem}).`);
+
+      const def = impl.definition;
+      const decided = decideToolCall(def, grants.get(def.id), tainted);
+      let reason: ToolRecord["reason"] = decided.reason;
+      let approved: boolean | null = null;
+      let allowed = decided.decision === "run";
+      if (decided.decision === "ask") {
+        if (!approve) reason = "no-approver";
+        else {
+          approved = await approve({ tool: def, arguments: args, reason: decided.reason });
+          await audit("approval", { tool: def.id, risk: def.risk, arguments: args, reason: decided.reason, allowed: approved, conversation_id: ctx.conversationId });
+          allowed = approved;
+          if (!approved) reason = "declined";
+        }
+      }
+      if (!allowed) {
+        const output = `The user did not allow this call (${REASON_TEXT[reason]}).`;
+        await record(c.id, { ...base, decision: decided.decision, reason, approved, status: "denied", output });
+        await audit("tool", { tool: def.id, risk: def.risk, decision: decided.decision, reason, status: "denied", conversation_id: ctx.conversationId });
+        return { ok: false, content: output };
+      }
+      const started = Date.now();
+      let output: string;
+      let ok = true;
+      try {
+        output = await impl.run(args, { ...ctx, signal });
+      } catch (e) {
+        ok = false;
+        output = e instanceof Error ? e.message : String(e);
+      }
+      if (ok && def.untrustedOutput) tainted = true;
+      await record(c.id, { ...base, decision: decided.decision, reason, approved, status: ok ? "ok" : "error", output });
+      await audit("tool", {
+        tool: def.id, risk: def.risk, decision: decided.decision, reason, status: ok ? "ok" : "error", ms: Date.now() - started, conversation_id: ctx.conversationId,
+      });
+      return ok ? { ok: true, content: resultForModel(def, output) } : { ok: false, content: `Error: ${output}` };
+    };
+
+    const channel: ToolChannel = {
+      definitions: [...byName.values()].map((t) => ({ name: t.definition.name, description: t.definition.description, parameters: t.definition.parameters })),
+      call,
+    };
+    return { channel, byName, records };
   }
 }

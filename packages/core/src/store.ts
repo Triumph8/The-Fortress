@@ -5,6 +5,7 @@ import type { BundleData, ImportCounts, KnownIds, MergeStrategy } from "./bundle
 import type { KnowledgeRepository } from "./knowledge.ts";
 import type { MemoryRepository } from "./memory.ts";
 import type { PersonalityRepository } from "./personality.ts";
+import type { McpServer, ToolGrant } from "./tools.ts";
 import type { AuditEvent, Conversation, ConversationSettings, Message, ProviderConfig, Settings } from "./types.ts";
 
 export const DEFAULT_CONVERSATION_SETTINGS: Omit<ConversationSettings, "conversation_id"> = {
@@ -33,6 +34,15 @@ export interface FortressStore extends MemoryRepository, PersonalityRepository, 
   getProviderConfig(id: string): Promise<ProviderConfig | null>;
   upsertProviderConfig(p: ProviderConfig): Promise<void>;
   deleteProviderConfig(id: string): Promise<void>;
+
+  listToolGrants(agentId?: string): Promise<ToolGrant[]>;
+  putToolGrant(g: ToolGrant): Promise<void>;
+  deleteToolGrant(agentId: string, toolId: string): Promise<void>; // back to the default
+
+  listMcpServers(): Promise<McpServer[]>;
+  getMcpServer(id: string): Promise<McpServer | null>;
+  upsertMcpServer(s: McpServer): Promise<void>;
+  deleteMcpServer(id: string): Promise<void>; // and the grants for its tools
 
   appendAudit(e: AuditEvent): Promise<void>;
   listAudit(limit: number): Promise<AuditEvent[]>; // newest first

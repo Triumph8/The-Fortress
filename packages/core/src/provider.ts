@@ -32,6 +32,31 @@ export interface ChatTurn {
   content: string;
 }
 
+/* A tool as the model sees it (tools-spec §6). */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolCallRequest {
+  id: string;
+  name: string;
+  arguments: unknown;
+}
+
+/* What the orchestrator gives back: content is already worded for the model. */
+export interface ToolOutcome {
+  ok: boolean;
+  content: string;
+}
+
+export interface ToolChannel {
+  definitions: ToolSpec[];
+  /* The orchestrator: decides, asks, runs and records. Providers only relay. */
+  call(call: ToolCallRequest, signal: CancelSignal): Promise<ToolOutcome>;
+}
+
 export interface GenerateRequest {
   model: string;
   messages: ChatTurn[];
@@ -40,6 +65,8 @@ export interface GenerateRequest {
   /* Structured output (provider-spec §5): when set, the provider replies with one `structured`
      event instead of text, or with an `unsupported` error if it cannot. */
   responseSchema?: ResponseSchema;
+  /* Tools the model may call (tools-spec §6); only sent to models that report toolCalling. */
+  tools?: ToolChannel;
 }
 
 export type ProviderErrorCode =
@@ -61,6 +88,8 @@ export interface ProviderError {
 export type GenerateEvent =
   | { type: "text"; delta: string }
   | { type: "structured"; value: unknown }
+  | { type: "tool-call"; id: string; name: string; arguments: unknown }
+  | { type: "tool-result"; id: string; ok: boolean }
   | { type: "done"; finishReason: "stop" | "length" | "cancelled"; model: string }
   | { type: "error"; error: ProviderError };
 

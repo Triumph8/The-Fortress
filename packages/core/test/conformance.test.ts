@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
-  type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds,
+  type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk,
 } from "../src/index.ts";
 
 const ROOT = join(import.meta.dirname, "../../../contracts/conformance");
@@ -154,6 +154,22 @@ describe("prompt-assembly", () => {
       expect((r.messages[0]!.content.match(/\(stated by user\)/g) ?? []).length).toBe(c.expected.memoriesIncluded);
     }
   });
+});
+
+describe("tools/decide (tools-spec §3)", () => {
+  for (const c of cases("tools", "decide.json")) {
+    it(c.name, () => {
+      expect(decideToolCall({ risk: c.input.risk, origin: c.input.origin }, c.input.stored ?? undefined, c.input.tainted)).toEqual(c.expected);
+    });
+  }
+});
+
+describe("tools/mcp-risk (tools-spec §2)", () => {
+  for (const c of cases("tools", "mcp-risk.json")) {
+    it(c.name, () => {
+      expect(mcpRisk({ name: "t", ...(c.input.annotations ? { annotations: c.input.annotations } : {}) }, c.input.user)).toBe(c.expected);
+    });
+  }
 });
 
 describe("export-import/parse-bundle", () => {
