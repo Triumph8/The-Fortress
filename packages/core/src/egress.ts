@@ -11,7 +11,18 @@ export interface EgressRequest {
   purpose: string; // shown in the audit log, e.g. "provider:discover"
   timeoutMs?: number;
   signal?: CancelSignal;
+  /* Extra request headers; only those in EXTRA_HEADERS are sent (no credentials or cookies). */
+  headers?: Record<string, string>;
 }
+
+/* The only extra request headers the gateway sends: the MCP transport's own (tools-spec §8). */
+export const EXTRA_HEADERS = ["mcp-session-id", "mcp-protocol-version", "last-event-id"] as const;
+
+/* The answer to `exchange`: JSON, a stream, or nothing (202 Accepted), plus response headers. */
+export type EgressExchange =
+  | { ok: true; status: number; header(name: string): string | null; kind: "json"; data: unknown }
+  | { ok: true; status: number; header(name: string): string | null; kind: "stream"; messages: AsyncIterable<SseMessage> }
+  | { ok: true; status: number; header(name: string): string | null; kind: "empty" };
 
 export type EgressFailure = {
   ok: false;
@@ -30,4 +41,6 @@ export interface Egress {
   json(req: EgressRequest): Promise<{ ok: true; data: unknown } | EgressFailure>;
   /* Server-sent events. Fails before the first message if blocked or unreachable. */
   sse(req: EgressRequest): Promise<{ ok: true; messages: AsyncIterable<SseMessage> } | EgressFailure>;
+  /* A request whose answer may be JSON or a stream, whichever the server chooses (MCP). */
+  exchange(req: EgressRequest): Promise<EgressExchange | EgressFailure>;
 }

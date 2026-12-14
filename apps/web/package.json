@@ -14,6 +14,7 @@
     "@fortress/egress-web": "0.4.0",
     "@fortress/ingest": "0.4.0",
     "@fortress/providers": "0.4.0",
+    "@fortress/mcp": "0.4.0",
     "@fortress/storage-web": "0.4.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

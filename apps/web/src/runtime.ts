@@ -7,9 +7,10 @@ import {
   type ImportCounts, isLegacyExport, LegacyImportError, type LegacyNote,
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, isoFromMs,
   KnowledgeService, MemoryService, type MergeStrategy, parseBundle, type ParseResult, PersonalityService, type ProviderConfig,
-  type ProviderStatus, withDefaults, builtinTools, type ToolDefinition, type ToolSource,
+  type ProviderStatus, withDefaults, builtinTools, type McpServer, type ToolDefinition, type ToolSource,
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
+import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
 import { createExtractor, type PdfReader } from "@fortress/ingest";
 import { buildProvider, embeddingAccess } from "@fortress/providers";
 import { migrate, openWorkerDriver, type SqlDriver, SqliteStore, unzipBundle, zipBundle } from "@fortress/storage-web";
@@ -43,6 +44,8 @@ export class Runtime {
   readonly knowledge: KnowledgeService;
   /* Where the orchestrator's tools come from (contracts/tools-spec.md). */
   readonly tools: ToolSource[];
+  /* Connections to tool servers (MCP), one per server. */
+  readonly mcp: McpConnections;
   readonly memories: MemoryService;
   readonly egress: Egress;
   private readonly auditListeners = new Set<() => void>();
@@ -65,7 +68,8 @@ export class Runtime {
       embeddings: () => this.embeddingAccess(),
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });
-    this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge })];
+    this.mcp = new McpConnections(this.egress, { name: "The Fortress", version: APP_VERSION });
+    this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge }), mcpTools({ listServers: () => store.listMcpServers(), connections: this.mcp })];
     this.conversations = new ConversationService({
       store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,
       providers: async () =>
@@ -127,6 +131,35 @@ export class Runtime {
   /* Every tool an agent could be given, for the permissions screen. */
   async toolCatalog(): Promise<ToolDefinition[]> {
     return (await Promise.all(this.tools.map((t) => t.catalog()))).flat();
+  }
+
+  /* ---- tool servers (MCP, contracts/tools-spec.md §9). Added servers are on; their tools are
+     offered only after "Check tools" has fetched them, and each asks first by default. */
+  async addMcpServer(name: string, endpoint: string): Promise<McpServer> {
+    const now = this.now();
+    const server: McpServer = { id: this.ids.next(), name, endpoint, enabled: true, tool_risks: {}, tools: [], created_at: now, updated_at: now };
+    await this.store.upsertMcpServer(server);
+    await this.audit("data", { action: "mcp-server-added", server: server.id });
+    return server;
+  }
+
+  async checkMcpServer(id: string): Promise<{ server: McpServer; info: McpServerInfo }> {
+    const server = await this.store.getMcpServer(id);
+    if (!server) throw new Error("That tool server no longer exists.");
+    return refreshServer(server, { connections: this.mcp, save: (s) => this.store.upsertMcpServer(s), clock: this.clock });
+  }
+
+  async updateMcpServer(id: string, change: Partial<Pick<McpServer, "enabled" | "tool_risks">>): Promise<void> {
+    const server = await this.store.getMcpServer(id);
+    if (!server) return;
+    await this.store.upsertMcpServer({ ...server, ...change, updated_at: this.now() });
+  }
+
+  /* Also removes the agents' grants for its tools. */
+  async removeMcpServer(id: string): Promise<void> {
+    await this.store.deleteMcpServer(id);
+    this.mcp.forget(id);
+    await this.audit("data", { action: "mcp-server-removed", server: id });
   }
 
   async embeddingAccess(): Promise<EmbeddingAccess> {

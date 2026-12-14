@@ -324,12 +324,13 @@ export class ConversationService {
         ok = false;
         output = e instanceof Error ? e.message : String(e);
       }
-      if (ok && def.untrustedOutput) tainted = true;
+      // Outside tools' errors are outside text too: quoted, and they taint the turn like results.
+      if (def.untrustedOutput) tainted = true;
       await record(c.id, { ...base, decision: decided.decision, reason, approved, status: ok ? "ok" : "error", output });
       await audit("tool", {
         tool: def.id, risk: def.risk, decision: decided.decision, reason, status: ok ? "ok" : "error", ms: Date.now() - started, conversation_id: ctx.conversationId,
       });
-      return ok ? { ok: true, content: resultForModel(def, output) } : { ok: false, content: `Error: ${output}` };
+      return ok ? { ok: true, content: resultForModel(def, output) } : { ok: false, content: `Error: ${resultForModel(def, output)}` };
     };
 
     const channel: ToolChannel = {

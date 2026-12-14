@@ -26,18 +26,19 @@ const ALLOWED = {
   core: [],
   egress: ["core"],
   providers: ["core"],
+  mcp: ["core"],
   ingest: ["core"],
   storage: ["core"],
   "storage-web": ["core", "storage"],
   "egress-web": ["core", "egress"],
   "storage-native": ["core", "storage"],
   "egress-native": ["core", "egress"],
-  web: ["core", "storage-web", "egress", "egress-web", "providers", "ingest"],
-  mobile: ["core", "storage", "storage-native", "egress", "egress-native", "providers", "ingest"],
+  web: ["core", "storage-web", "egress", "egress-web", "providers", "mcp", "ingest"],
+  mobile: ["core", "storage", "storage-native", "egress", "egress-native", "providers", "mcp", "ingest"],
 };
 
 /* Shared by both platforms: these must run unchanged in the browser and in React Native. */
-const SHARED = ["core", "egress", "providers", "ingest", "storage"];
+const SHARED = ["core", "egress", "providers", "mcp", "ingest", "storage"];
 const PLATFORM_IMPORT = /^(react|react-dom|react-native|expo|expo-[\w-]+|@expo\/.*|node:.*|@sqlite\.org\/.*|pdfjs-dist)(\/|$)/;
 
 const stripComments = (code) =>

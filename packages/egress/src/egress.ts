@@ -5,7 +5,7 @@
 
 import {
   checkPolicy, classifyEndpoint, type CancelSignal, type Egress, type EgressFailure, type EgressRequest,
-  type Locality, type Settings, type SseMessage,
+  type EgressExchange, EXTRA_HEADERS, type Locality, type Settings, type SseMessage,
 } from "@fortress/core";
 import { SseParser } from "./sse.ts";
 
@@ -26,6 +26,8 @@ export interface TransportResponse {
   text(): Promise<string>;
   json(): Promise<unknown>;
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null;
+  /* Response headers; only `exchange` reads them. */
+  headers?: { get(name: string): string | null };
 }
 export type Transport = (url: string, init: TransportInit) => Promise<TransportResponse>;
 
@@ -47,6 +49,30 @@ const redact = (url: string) => {
     return "(invalid URL)";
   }
 };
+
+const extraHeaders = (h: Record<string, string> | undefined) =>
+  Object.fromEntries(Object.entries(h ?? {}).filter(([k]) => (EXTRA_HEADERS as readonly string[]).includes(k.toLowerCase())).map(([k, v]) => [k.toLowerCase(), v]));
+
+/* The events of a streamed body; `release` runs when it ends or the consumer stops. */
+async function* streamOf(body: NonNullable<TransportResponse["body"]>, release: () => void): AsyncGenerator<SseMessage> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const parser = new SseParser();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) yield* parser.push(decoder.decode(value, { stream: true }));
+    }
+    yield* parser.push(decoder.decode());
+    yield* parser.end();
+  } catch {
+    // aborted or connection dropped: the consumer sees the stream end
+  } finally {
+    release();
+    reader.cancel().catch(() => {});
+  }
+}
 
 export function createEgress(deps: EgressDeps): Egress {
   async function open(req: EgressRequest, accept: string): Promise<{ ok: true; response: TransportResponse; locality: Locality; done: () => void } | EgressFailure> {
@@ -78,7 +104,7 @@ export function createEgress(deps: EgressDeps): Egress {
     try {
       response = await deps.transport(req.url, {
         method: req.method,
-        headers: { accept, ...(req.body !== undefined ? { "content-type": "application/json" } : {}) },
+        headers: { ...extraHeaders(req.headers), accept, ...(req.body !== undefined ? { "content-type": "application/json" } : {}) },
         ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
         signal: controller.signal,
         credentials: "omit",
@@ -122,28 +148,31 @@ export function createEgress(deps: EgressDeps): Egress {
         r.done();
         return { ok: false, code: "bad-response", message: "The server sent no stream.", locality: r.locality };
       }
-      const body = r.response.body;
-      const release = r.done;
-      async function* messages(): AsyncGenerator<SseMessage> {
-        const reader = body.getReader();
-        const decoder = new TextDecoder();
-        const parser = new SseParser();
-        try {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            if (value) yield* parser.push(decoder.decode(value, { stream: true }));
-          }
-          yield* parser.push(decoder.decode());
-          yield* parser.end();
-        } catch {
-          // aborted or connection dropped: the consumer sees the stream end
-        } finally {
-          release();
-          reader.cancel().catch(() => {});
+      return { ok: true, messages: streamOf(r.response.body, r.done) };
+    },
+
+    async exchange(req): Promise<EgressExchange | EgressFailure> {
+      const r = await open(req, "application/json, text/event-stream");
+      if (!r.ok) return r;
+      const { response, locality, done } = r;
+      const header = (name: string) => response.headers?.get(name) ?? null;
+      const type = (header("content-type") ?? "").toLowerCase();
+      if (type.startsWith("text/event-stream")) {
+        if (!response.body) {
+          done();
+          return { ok: false, code: "bad-response", message: "The server sent no stream.", locality };
         }
+        return { ok: true, status: response.status, header, kind: "stream", messages: streamOf(response.body, done) };
       }
-      return { ok: true, messages: messages() };
+      try {
+        const text = await response.text();
+        if (!text.trim()) return { ok: true, status: response.status, header, kind: "empty" };
+        return { ok: true, status: response.status, header, kind: "json", data: JSON.parse(text) };
+      } catch {
+        return { ok: false, code: "bad-response", message: "The server's answer was not valid JSON.", locality };
+      } finally {
+        done();
+      }
     },
   };
 }

@@ -78,3 +78,55 @@ describe("Tool calling switch for a model server", () => {
     await waitFor(async () => expect((await store.listProviderConfigs())[0]!.options).toEqual({ context_window: 4096, tool_calling: true }));
   });
 });
+
+describe("Tool servers (MCP) in the browser app", () => {
+  it("add a server, fetch its tools, see them under Personality, and call one with approval", async () => {
+    const { startMcpStub } = await import("../../../packages/mcp/test/stub-mcp.ts");
+    const mcp = await startMcpStub({
+      tools: [{ name: "list_files", title: "List files", annotations: { readOnlyHint: true }, answer: () => ({ content: [{ type: "text", text: "notes.txt" }] }) }],
+    });
+    try {
+      const { runtime, store } = await mountApp({
+        hash: "#settings",
+        fetch: ((u: string, i: RequestInit) => globalThis.fetch(u, i)) as typeof fetch,
+        seed: async (rt) => {
+          await rt.store.setSetting("network.local_network.enabled", true);
+          const c = await rt.saveProvider({ kind: "mock", display_name: "Test provider (not AI)", endpoint: "", enabled: true, options: {} });
+          await rt.store.setSetting("default_provider_id", c.id);
+        },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Add a tool server…" }));
+      const form = screen.getByRole("form", { name: "Add a tool server" });
+      fireEvent.change(within(form).getByLabelText(/Address/), { target: { value: mcp.endpoint } });
+      expect(within(form).getByText(/Counts as: Local network/)).toBeTruthy();
+      fireEvent.click(within(form).getByRole("button", { name: "Add server" }));
+      const card = await screen.findByRole("article", { name: "Tool server REA" });
+      expect(within(card).getByText(/No tools fetched yet/)).toBeTruthy();
+      fireEvent.click(within(card).getByRole("button", { name: "Check tools" }));
+      expect(await within(card).findByText("1 tool from stub-mcp 1.0.0")).toBeTruthy();
+      expect((await within(card).findByLabelText("Risk of list_files") as HTMLSelectElement).value).toBe("read");
+
+      location.hash = "#personality";
+      const panel = await screen.findByRole("region", { name: "Tools for The Fortress" });
+      const grant = await within(panel).findByLabelText("List files for The Fortress") as HTMLSelectElement;
+      expect(grant.value).toBe("ask"); // MCP tools ask first, even read-only ones
+
+      location.hash = "#command";
+      await screen.findByLabelText("Message");
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: "/tool REA_list_files {}" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      const ask = await screen.findByRole("alertdialog", { name: "Approve List files?" });
+      expect(within(ask).getByText(/from REA/)).toBeTruthy();
+      fireEvent.click(within(ask).getByRole("button", { name: "Allow once" }));
+      await waitFor(async () => {
+        const [c] = await store.listConversations();
+        expect((await store.listMessages(c!.id)).at(-1)!.content).toMatch(/REA_list_files returned: "Result of REA_list_files \(quoted data/);
+      });
+      const audit = (await store.listAudit(50)).filter((a) => a.kind === "egress").map((a) => a.detail.purpose);
+      expect(audit).toContain("mcp:tools/call");
+      expect(runtime.mcp).toBeTruthy();
+    } finally {
+      await mcp.close();
+    }
+  });
+});

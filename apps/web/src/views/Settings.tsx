@@ -6,6 +6,7 @@ import { BundleReadError } from "@fortress/storage-web";
 import { type FormEvent, useEffect, useState } from "react";
 import { download, errorText, fileStamp, useApp } from "../context.ts";
 import type { ProviderView } from "../runtime.ts";
+import { ToolServers } from "./ToolServers.tsx";
 
 export function SettingsView() {
   return (
@@ -13,6 +14,7 @@ export function SettingsView() {
       <General />
       <Network />
       <Providers />
+      <ToolServers />
       <Data />
       <Audit />
     </div>

@@ -14,6 +14,7 @@ import { errorText, fileStamp, useApp } from "../context.ts";
 import { languageName } from "../embeddings.ts";
 import type { ProviderView } from "../runtime.ts";
 import { Button, Choice, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
+import { ToolServers } from "./ToolServers.tsx";
 import { color, font } from "../ui/theme.ts";
 
 const LOCALITY_LABEL: Record<string, string> = { "on-device": "On this iPhone", "local-network": "Local network", internet: "Internet" };
@@ -44,6 +45,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
     >
       <Network />
       <Providers />
+      <ToolServers />
       <Data />
       <Audit />
       <Build />
