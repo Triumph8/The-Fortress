@@ -24,7 +24,40 @@ xcrun simctl spawn "$udid" defaults write com.apple.launchservices.schemeapprova
 xcrun simctl install "$udid" "$app"
 mkdir -p shots
 xcrun simctl launch "$udid" "$id"
-fail() { echo "::error title=Smoke test::$1"; exit 1; }
+exe=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")
+started=$(date +%s)
+mkdir -p shots && touch shots/.started
+# Why the app stopped, if it did: the newest crash report for it (exception, termination reason and
+# the crashed thread's frames) and the system's log lines about ending it (a memory kill leaves no
+# crash report, only these). As annotations, since the run's log is not public.
+diagnose() {
+  set +e
+  local ips; ips=$(find "$HOME/Library/Logs/DiagnosticReports" -name "$exe*.ips" -newer shots/.started 2>/dev/null | sort | tail -1)
+  if [ -n "$ips" ]; then
+    python3 - "$ips" > shots/crash.txt <<'PY'
+import json, sys
+raw = open(sys.argv[1]).read()
+head, _, body = raw.partition("\n")
+r = json.loads(body)
+print("exception:", json.dumps(r.get("exception")))
+print("termination:", json.dumps(r.get("termination")))
+print("asi:", json.dumps(r.get("asi")))
+imgs = r.get("usedImages", [])
+t = r["threads"][r.get("faultingThread", 0)]
+for f in t.get("frames", [])[:24]:
+    img = imgs[f["imageIndex"]].get("name", "?") if f.get("imageIndex") is not None and f["imageIndex"] < len(imgs) else "?"
+    print(f"  {img}  {f.get('symbol', hex(f.get('imageOffset', 0)))}")
+PY
+    echo "::error title=Crash report ($(basename "$ips"))::$(__annotate < shots/crash.txt)"
+  else
+    echo "::warning title=Crash report::none for $exe (a memory or watchdog kill leaves none)"
+  fi
+  xcrun simctl spawn "$udid" log show --style compact --start "$(date -r "$started" '+%Y-%m-%d %H:%M:%S')" \
+    --predicate "process == \"$exe\" OR eventMessage CONTAINS \"$id\" OR eventMessage CONTAINS \"$exe\"" 2>/dev/null \
+    | grep -iE "terminat|jetsam|memory|crash|exception|fatal|abort|watchdog|signal|exit" | grep -v "IOServiceMatching" | tail -n 30 > shots/ending.txt
+  echo "::error title=Simulator log about the app ending::$(__annotate < shots/ending.txt)"
+}
+fail() { echo "::error title=Smoke test::$1"; running || diagnose; exit 1; }
 running() { xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$id"; }
 read_screen() { # name, then text that must appear
   local shot="shots/$1.png"; shift
@@ -34,6 +67,7 @@ read_screen() { # name, then text that must appear
   echo "::notice title=Screen text: $(basename "$shot" .png)::$(echo "$text" | head -40 | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 }')"
   if grep -qF "Open in" <<<"$text"; then fail "iOS is asking to confirm opening the link (scheme approval did not take)"; fi
   for want in "$@"; do grep -qiF "$want" <<<"$text" || fail "$(basename "$shot") does not show \"$want\""; done
+  running || fail "the app stopped on the $(basename "$shot" .png) screen"
 }
 sleep 25
 running || fail "the app is not running 25 s after launch (crashed?)"
@@ -63,7 +97,8 @@ grep -qiF "text recognition on this iPhone" <<<"$documents" || fail "the documen
 embeddings=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Sentence embeddings" | tail -1)
 echo "::notice title=Sentence embeddings (Simulator)::$embeddings"
 grep -qiF "built into iOS" <<<"$embeddings" || fail "the embeddings module is not working in the app: $embeddings"
-running || fail "the app stopped while switching screens"
+sleep 10 # anything the build screen started (module status checks) has time to end
+running || fail "the app stopped after the screens were read"
 xcrun simctl terminate "$udid" "$id"
 data=$(xcrun simctl get_app_container "$udid" "$id" data)
 db=$(find "$data" -name "fortress.sqlite3" | head -1)
