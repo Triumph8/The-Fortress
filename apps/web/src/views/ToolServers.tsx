@@ -68,7 +68,7 @@ export function ToolServers() {
                       <li key={t.name}>
                         <div>
                           <strong>{t.title ?? t.annotations?.title ?? t.name}</strong> <code className="muted small">{t.name}</code>
-                          {t.description && <div className="muted small">{t.description}</div>}
+                          {t.description && <div className="muted small tool-desc" title={t.description}>{t.description}</div>}
                         </div>
                         <select aria-label={`Risk of ${t.name}`} value={mcpRisk(t, s.tool_risks[t.name])} onChange={(e) => void setRisk(s, t.name, e.target.value as RiskClass)}>
                           {RISK_CLASSES.map((r) => <option key={r} value={r}>{RISK_LABEL[r]}</option>)}

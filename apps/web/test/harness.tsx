@@ -27,6 +27,7 @@ export async function mountApp(opts: { fetch?: typeof fetch; hash?: string; seed
   const runtime = new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport: fetchSpy, settings: () => store.getSettings(), audit }),
     pause,
+    mcpRoute: (e) => e, // the test page is not served by the app's dev server, so there is no passage
   });
   await runtime.init();
   await opts.seed?.(runtime);

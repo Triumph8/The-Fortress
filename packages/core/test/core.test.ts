@@ -51,6 +51,8 @@ describe("conversation titles", () => {
     expect(titleFrom("## Plans for _winter_")).toBe("Plans for winter");
     expect(titleFrom("- a list item")).toBe("a list item");
     expect(titleFrom("**")).toBe("New conversation");
+    expect(titleFrom("/tool REA_inspect_artifact {}")).toBe("/tool REA_inspect_artifact {}"); // names keep their underscores
+    expect(titleFrom("__bold__ and snake_case")).toBe("bold and snake_case");
     expect(titleFrom("x".repeat(80))).toBe("x".repeat(59) + "…");
   });
 });

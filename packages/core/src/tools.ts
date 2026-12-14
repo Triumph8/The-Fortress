@@ -65,8 +65,11 @@ export const MAX_TOOL_OUTPUT = 8000;
 
 /* ------------------------------------------------------------ grants and decisions (§2, §3) */
 
+/* MCP tools are off (not offered) until the person turns them on for an agent: a server may
+   bring hundreds, and each one offered costs the model context (tools-spec §2). */
 export function defaultGrant(tool: Pick<ToolDefinition, "risk" | "origin">): GrantMode {
-  if (tool.risk === "read" && tool.origin.kind === "builtin") return "allow";
+  if (tool.origin.kind === "mcp") return "deny";
+  if (tool.risk === "read") return "allow";
   return "ask";
 }
 

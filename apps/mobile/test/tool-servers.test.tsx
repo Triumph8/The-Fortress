@@ -52,7 +52,7 @@ describe("Tool servers on the iPhone", () => {
     await waitFor(async () => expect((await runtime.store.listMcpServers())[0]!.enabled).toBe(false));
   });
 
-  it("the server's tools appear in the permissions editor, asking first", async () => {
+  it("the server's tools appear in the permissions editor, folded and off until turned on", async () => {
     await mount(<PersonalityScreen />, {
       seed: async (rt) => {
         const s = await rt.addMcpServer("REA", "http://192.168.1.20:3000/mcp");
@@ -60,7 +60,13 @@ describe("Tool servers on the iPhone", () => {
       },
     });
     const panel = await screen.findByLabelText("Tools for The Fortress");
-    const choice = await within(panel).findByLabelText("Decompile a binary for The Fortress");
-    expect(within(choice).getByRole("radio", { name: "Ask first" }).props.accessibilityState).toMatchObject({ selected: true });
+    const group = await within(panel).findByLabelText("Tools from REA");
+    expect(within(group).getByText("1 tools, 0 on")).toBeTruthy();
+    expect(within(group).queryByLabelText("Decompile a binary for The Fortress")).toBeNull();
+    fireEvent.press(within(group).getByRole("button", { name: "Show tools from REA" }));
+    const choice = await within(group).findByLabelText("Decompile a binary for The Fortress");
+    expect(within(choice).getByRole("radio", { name: "Don't allow" }).props.accessibilityState).toMatchObject({ selected: true });
+    fireEvent.press(within(choice).getByRole("radio", { name: "Ask first" }));
+    expect(await within(group).findByText("1 tools, 1 on")).toBeTruthy();
   });
 });

@@ -66,7 +66,7 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   search, proposing a memory for your review, forgetting one, and tools from MCP servers you
   add (*Settings → Tool servers*, for example REA on your computer). The Fortress decides
   every call, never the model: per personality you allow a tool, have it ask first, or block
-  it (*Personality → Tools*). Deleting, communicating, spending and running programs always
+  it (*Personality → Tools*). A tool server's tools are off until you turn them on there. Deleting, communicating, spending and running programs always
   ask; a message that used library passages or outside tool results asks before every call.
   Each call is shown in the conversation and recorded in the audit log.
 
@@ -138,9 +138,28 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 477 tests, build
+npm run check          # architecture lint, typecheck, 482 tests, build
 npm run check:mobile   # the iPhone app: typecheck, 68 tests, iOS bundle (after npm ci in apps/mobile)
 ```
+
+### REA on this computer (optional)
+
+[REA](https://github.com/morluto/rea) ("Reverse Engineer Anything") can be a tool server for the
+browser app ([decision D16](docs/decisions.md)). It is installed without its `setup`, which would
+also register it with other AI apps:
+
+```
+npm install -g rea-agents@7.1.0 --ignore-scripts
+rea.cmd mcp --http --host 127.0.0.1 --port 3790
+```
+
+(On Windows, `rea.cmd` works where PowerShell refuses to run `rea`.) Then, in the browser app
+started with `npm run dev`: **Settings → Network → Local network** on, **Add a tool server…** with
+`http://127.0.0.1:3790/mcp`, **Check tools**, and turn on the tools you want under
+**Personality → Tools → From REA**. REA's server does not let web pages call it, so the browser app
+reaches it through its own dev server (`apps/web/dev/mcp-bridge.ts`), which accepts only the
+Fortress page's own requests. REA's inspection tools read files you name; most are marked as
+reaching outside, so each call asks first. Ghidra, Java and JADX are not installed.
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and
 [decisions.md](docs/decisions.md) for the approved architecture decisions.

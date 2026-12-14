@@ -68,7 +68,7 @@ export function ToolServers() {
             {open === s.id && s.tools.map((t) => (
               <View key={t.name} style={st_.tool}>
                 <Text style={st_.strong}>{t.title ?? t.annotations?.title ?? t.name}</Text>
-                {t.description ? <Muted small>{t.description}</Muted> : null}
+                {t.description ? <Text style={[font.small, { color: color.muted }]} numberOfLines={3}>{t.description}</Text> : null}
                 <Choice label={`Risk of ${t.name}`} options={RISK_OPTIONS} value={mcpRisk(t, s.tool_risks[t.name])} onChange={(r) => void setRisk(s, t.name, r)} />
               </View>
             ))}

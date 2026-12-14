@@ -3,5 +3,5 @@ import { afterEach } from "vitest";
 
 afterEach(() => {
   cleanup();
-  location.hash = "";
+  if (typeof location !== "undefined") location.hash = "";
 });

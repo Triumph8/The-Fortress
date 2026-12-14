@@ -5,10 +5,10 @@ import {
   type ApprovalRequest, effectiveGrant, type GrantMode, grantChoices, type Message, parseToolRecord, REASON_TEXT, RISK_LABEL,
   type ToolDefinition, type ToolGrant,
 } from "@fortress/core";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useApp } from "../context.ts";
-import { Button, Choice, Muted, Panel, SectionLabel, Tag } from "../ui/kit.tsx";
+import { Button, Choice, Field, Muted, Panel, SectionLabel, Tag } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
 const GRANT_LABEL: Record<GrantMode, string> = { allow: "Allow", ask: "Ask first", deny: "Don't allow" };
@@ -76,23 +76,52 @@ export function ToolPermissions({ agentId, name }: { agentId: string; name: stri
     await load();
   };
 
+  const row = (t: ToolDefinition) => (
+    <View key={t.id} style={s.tool}>
+      <Text style={s.callTitle}>{t.title}</Text>
+      <Text style={s.small} numberOfLines={3}>{RISK_LABEL[t.risk]}. {t.description}</Text>
+      <Choice label={`${t.title} for ${name}`} value={effectiveGrant(t, grants.get(t.id))}
+        options={grantChoices(t.risk).map((m) => ({ value: m, label: GRANT_LABEL[m] }))} onChange={(m) => void set(t, m)} />
+    </View>
+  );
+  const servers = new Map<string, { name: string; tools: ToolDefinition[] }>();
+  for (const t of tools) {
+    if (t.origin.kind !== "mcp") continue;
+    const g = servers.get(t.origin.serverId) ?? { name: t.origin.serverName, tools: [] };
+    g.tools.push(t);
+    servers.set(t.origin.serverId, g);
+  }
+
   return (
     <Panel label={`Tools for ${name}`}>
       <SectionLabel>Tools</SectionLabel>
       <Muted small>
         What {name} may do when a model that can call tools answers. Deleting, communicating, spending and running programs always ask
         you first. When a message uses library passages or a tool's outside results, every call asks, since that material could carry
-        instructions.
+        instructions. Tools from tool servers are off until you turn them on here.
       </Muted>
-      {tools.map((t) => (
-        <View key={t.id} style={s.tool}>
-          <Text style={s.callTitle}>{t.title}</Text>
-          <Muted small>{RISK_LABEL[t.risk]}{t.origin.kind === "mcp" ? ` · ${t.origin.serverName}` : ""}. {t.description}</Muted>
-          <Choice label={`${t.title} for ${name}`} value={effectiveGrant(t, grants.get(t.id))}
-            options={grantChoices(t.risk).map((m) => ({ value: m, label: GRANT_LABEL[m] }))} onChange={(m) => void set(t, m)} />
-        </View>
+      {tools.filter((t) => t.origin.kind === "builtin").map(row)}
+      {[...servers.entries()].map(([id, g]) => (
+        <ServerTools key={id} server={g.name} tools={g.tools} on={g.tools.filter((t) => effectiveGrant(t, grants.get(t.id)) !== "deny").length} row={row} />
       ))}
     </Panel>
+  );
+}
+
+/* One server's tools, folded away: a server may bring hundreds. */
+function ServerTools({ server, tools, on, row }: { server: string; tools: ToolDefinition[]; on: number; row: (t: ToolDefinition) => ReactElement }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = q ? tools.filter((t) => `${t.name} ${t.title} ${t.description}`.toLowerCase().includes(q)) : tools;
+  return (
+    <View style={s.server} accessibilityLabel={`Tools from ${server}`}>
+      <Text style={s.callTitle}>From {server}</Text>
+      <Muted small>{`${tools.length} tools, ${on} on`}</Muted>
+      <Button small title={open ? "Hide" : "Show tools"} label={`${open ? "Hide" : "Show"} tools from ${server}`} onPress={() => setOpen(!open)} />
+      {open && tools.length > 12 && <Field label={`Find a tool from ${server}`} value={query} onChangeText={setQuery} placeholder="Find a tool" />}
+      {open && shown.map(row)}
+    </View>
   );
 }
 
@@ -106,4 +135,5 @@ const s = StyleSheet.create({
   call: { alignSelf: "flex-start", maxWidth: "92%", gap: 4, padding: 8, borderWidth: 1, borderStyle: "dashed", borderColor: color.lineHi, borderRadius: 8, backgroundColor: "rgba(236,246,254,0.9)" },
   callTitle: { ...font.body, fontWeight: "600", color: color.ice },
   tool: { gap: 4, paddingVertical: 6, borderTopWidth: 1, borderTopColor: color.line },
+  server: { gap: 6, paddingVertical: 8, borderTopWidth: 1, borderTopColor: color.lineHi },
 });

@@ -15,7 +15,7 @@
     }
   },
   {
-    "name": "MCP read with no grant asks",
+    "name": "MCP read with no grant is not allowed (MCP tools are off until granted)",
     "input": {
       "risk": "read",
       "origin": {
@@ -24,6 +24,23 @@
         "serverName": "S"
       },
       "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "reason": "denied-by-grant"
+    }
+  },
+  {
+    "name": "MCP read granted ask asks",
+    "input": {
+      "risk": "read",
+      "origin": {
+        "kind": "mcp",
+        "serverId": "s",
+        "serverName": "S"
+      },
+      "stored": "ask",
       "tainted": false
     },
     "expected": {
@@ -126,6 +143,21 @@
     "input": {
       "risk": "destructive",
       "origin": {
+        "kind": "builtin"
+      },
+      "stored": null,
+      "tainted": false
+    },
+    "expected": {
+      "decision": "ask",
+      "reason": "always-asks"
+    }
+  },
+  {
+    "name": "MCP destructive with no grant is not allowed",
+    "input": {
+      "risk": "destructive",
+      "origin": {
         "kind": "mcp",
         "serverId": "s",
         "serverName": "S"
@@ -134,8 +166,8 @@
       "tainted": false
     },
     "expected": {
-      "decision": "ask",
-      "reason": "always-asks"
+      "decision": "deny",
+      "reason": "denied-by-grant"
     }
   },
   {
@@ -175,9 +207,7 @@
     "input": {
       "risk": "external-communication",
       "origin": {
-        "kind": "mcp",
-        "serverId": "s",
-        "serverName": "S"
+        "kind": "builtin"
       },
       "stored": null,
       "tainted": false
@@ -224,9 +254,7 @@
     "input": {
       "risk": "purchase",
       "origin": {
-        "kind": "mcp",
-        "serverId": "s",
-        "serverName": "S"
+        "kind": "builtin"
       },
       "stored": null,
       "tainted": false
@@ -273,9 +301,7 @@
     "input": {
       "risk": "system-sensitive",
       "origin": {
-        "kind": "mcp",
-        "serverId": "s",
-        "serverName": "S"
+        "kind": "builtin"
       },
       "stored": null,
       "tainted": false

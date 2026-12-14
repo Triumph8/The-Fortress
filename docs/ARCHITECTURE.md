@@ -396,8 +396,9 @@ Every tool declares a **risk class**. Grants are per agent: `allow`, `ask` or `d
 * REA and MCP tools are registered as tools with declared risk classes and localities,
   so they pass through the same permission and egress gates.
 * As built (M5): the rules, defaults and records are in [tools-spec.md](../contracts/tools-spec.md).
-  MCP tools default to *ask* even when read-only, and their output (and error messages) is
-  untrusted. With no one to ask (no approver), *ask* means *deny*.
+  MCP tools are off until turned on per personality (then *ask* even when read-only), and their
+  output (and error messages) is untrusted. The browser app reaches tool servers on its own
+  computer through its dev server (`apps/web/dev/mcp-bridge.ts`). With no one to ask (no approver), *ask* means *deny*.
 
 ### 7.2 Secrets
 

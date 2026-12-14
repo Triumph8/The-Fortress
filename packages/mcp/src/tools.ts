@@ -12,14 +12,20 @@ import { McpClient, McpError, type McpServerInfo } from "./client.ts";
 export class McpConnections {
   private readonly clients = new Map<string, McpClient>();
 
-  constructor(private readonly egress: Egress, private readonly clientInfo: { name: string; version: string }) {}
+  /* `route` may change the address a client uses, e.g. the browser app's passage to servers on
+     its own computer (apps/web/dev/mcp-bridge.ts). */
+  constructor(
+    private readonly egress: Egress,
+    private readonly clientInfo: { name: string; version: string },
+    private readonly route: (endpoint: string) => string = (e) => e,
+  ) {}
 
   get(server: Pick<McpServer, "id" | "endpoint">): McpClient {
     const key = `${server.id} ${server.endpoint}`;
     let c = this.clients.get(key);
     if (!c) {
       for (const k of this.clients.keys()) if (k.startsWith(`${server.id} `)) this.clients.delete(k);
-      c = new McpClient(this.egress, server.endpoint, this.clientInfo);
+      c = new McpClient(this.egress, this.route(server.endpoint), this.clientInfo);
       this.clients.set(key, c);
     }
     return c;

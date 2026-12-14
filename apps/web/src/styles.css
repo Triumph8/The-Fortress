@@ -584,3 +584,9 @@ button.link:hover { text-decoration: underline; }
 .tool-grants select { min-width: 130px; }
 .tool-grants li { flex-wrap: wrap; }
 .tool-grants li > div { flex: 1 1 240px; min-width: 0; }
+.server-tools { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.server-tools summary { cursor: pointer; padding: 4px 0; }
+.tool-filter { width: 100%; margin: 8px 0 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.tool-grants li > div { min-width: 0; overflow-wrap: anywhere; }
+.tool-grants select { flex: 0 0 auto; max-width: 100%; }
+.tool-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

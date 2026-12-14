@@ -108,8 +108,12 @@ describe("Tool servers (MCP) in the browser app", () => {
 
       location.hash = "#personality";
       const panel = await screen.findByRole("region", { name: "Tools for The Fortress" });
-      const grant = await within(panel).findByLabelText("List files for The Fortress") as HTMLSelectElement;
-      expect(grant.value).toBe("ask"); // MCP tools ask first, even read-only ones
+      const group = await within(panel).findByRole("group", { name: "Tools from REA" });
+      expect(within(group).getByText(/1 tools, 0 on/)).toBeTruthy();
+      const grant = within(group).getByLabelText("List files for The Fortress") as HTMLSelectElement;
+      expect(grant.value).toBe("deny"); // MCP tools are off until turned on
+      fireEvent.change(grant, { target: { value: "ask" } });
+      expect(await within(group).findByText(/1 tools, 1 on/)).toBeTruthy();
 
       location.hash = "#command";
       await screen.findByLabelText("Message");

@@ -11,6 +11,7 @@ import {
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
+import { viaLocalBridge } from "./local-bridge.ts";
 import { createExtractor, type PdfReader } from "@fortress/ingest";
 import { buildProvider, embeddingAccess } from "@fortress/providers";
 import { migrate, openWorkerDriver, type SqlDriver, SqliteStore, unzipBundle, zipBundle } from "@fortress/storage-web";
@@ -27,6 +28,9 @@ export interface RuntimeOptions {
   pause?: () => Promise<void>;
   pdf?: PdfReader;
   hash?: Hasher;
+  /* How a tool server's address is reached; by default servers on this computer go through the
+     app's own server (local-bridge.ts). Tests that talk to a server directly pass (e) => e. */
+  mcpRoute?: (endpoint: string) => string;
 }
 
 const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -68,7 +72,7 @@ export class Runtime {
       embeddings: () => this.embeddingAccess(),
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });
-    this.mcp = new McpConnections(this.egress, { name: "The Fortress", version: APP_VERSION });
+    this.mcp = new McpConnections(this.egress, { name: "The Fortress", version: APP_VERSION }, opts.mcpRoute ?? viaLocalBridge);
     this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge }), mcpTools({ listServers: () => store.listMcpServers(), connections: this.mcp })];
     this.conversations = new ConversationService({
       store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,

@@ -27,12 +27,16 @@ a tool's schema leaves that tool out and says so (§6).
 
 | Risk class | Grant modes | Default grant |
 |---|---|---|
-| `read` | allow / ask / deny | built-in: `allow`; MCP: `ask` |
-| `write-local` | allow / ask / deny | `ask` |
-| `destructive` | ask / deny | `ask` |
-| `external-communication` | ask / deny | `ask` |
-| `purchase` | ask / deny | `ask` |
-| `system-sensitive` | ask / deny | `ask` |
+| `read` | allow / ask / deny | built-in: `allow` |
+| `write-local` | allow / ask / deny | built-in: `ask` |
+| `destructive` | ask / deny | built-in: `ask` |
+| `external-communication` | ask / deny | built-in: `ask` |
+| `purchase` | ask / deny | built-in: `ask` |
+| `system-sensitive` | ask / deny | built-in: `ask` |
+
+**MCP tools default to `deny`, whatever their class:** they are not offered until the person
+turns them on for an agent (*ask*, or *allow* where the class permits). A server may bring hundreds
+of tools (REA 7.1 has 285), and every tool offered takes room in the model's context.
 
 The last four **always ask**: a stored `allow` for them is read as `ask`. Grants belong to an agent:
 the conversation's agent personality, or the active core personality when it has none. A grant
@@ -164,4 +168,13 @@ only run as a command (stdio) are not supported: the iPhone cannot start program
   message (quoted for the model, §4.5).
 * **Browser app.** A browser only lets the page read a server that allows it (CORS: allow the
   page's origin, the `content-type`, `mcp-session-id` and `mcp-protocol-version` request headers,
-  and expose `mcp-session-id`). The iPhone app has no such limit.
+  and expose `mcp-session-id`). The iPhone app has no such limit. For servers on the same computer
+  that do not allow it (REA), the browser app's own dev and preview servers forward
+  `/local-mcp/<port>/<path>` to `http://127.0.0.1:<port>/<path>` (`apps/web/dev/mcp-bridge.ts`).
+  They forward only requests the browser marks `Sec-Fetch-Site: same-origin` (the Fortress page
+  itself, never another site), only POST, GET and DELETE, only the MCP headers, and never to their
+  own port. When the page is served from this computer, the web runtime sends a loopback
+  `http://` server's requests there; the request still passes the app's gateway (switches, audit
+  log) first, and the server's address is what Settings shows and the policy checks.
+* **Grants.** A server's tools are off (`deny`) for every agent until the person turns them on
+  (§2). Settings → Tool servers shows each tool's risk class, which the person may change.

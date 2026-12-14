@@ -23,9 +23,11 @@ import { isoFromMs } from "./types.ts";
 
 export const NEW_CONVERSATION_TITLE = "New conversation";
 
-/* A title from the first line of a message, without Markdown punctuation. */
+/* A title from the first line of a message, without Markdown punctuation. Underscores inside a
+   word (tool and file names) stay. No lookbehind: the iPhone's JavaScript engine runs this too. */
+const WORD = /[A-Za-z0-9\u00C0-\uFFFF]/;
 export function titleFrom(text: string): string {
-  const line = text.trim().split("\n")[0]!.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, "").replace(/[*_`~]+/g, "").replace(/\s+/g, " ").trim();
+  const line = text.trim().split("\n")[0]!.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, "").replace(/[*`~]+/g, "").replace(/_+/g, (m: string, i: number, s: string) => (WORD.test(s[i - 1] ?? "") && WORD.test(s[i + m.length] ?? "") ? m : "")).replace(/\s+/g, " ").trim();
   if (!line) return NEW_CONVERSATION_TITLE;
   return line.length > 60 ? line.slice(0, 59).trimEnd() + "…" : line;
 }
