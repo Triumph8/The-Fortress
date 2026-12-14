@@ -1,5 +1,5 @@
 import {
-  type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
   type RetrievalEvent,
 } from "@fortress/core";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -7,6 +7,7 @@ import { errorText, formatWhen, useApp } from "../context.ts";
 import { Crystal } from "../Crystal.tsx";
 import { Markdown } from "../markdown.tsx";
 import { type SourceList, Sources } from "./Sources.tsx";
+import { ApprovalCard, ToolCall } from "./Tools.tsx";
 
 type Meta = Extract<ChatEvent, { type: "meta" }>;
 
@@ -22,7 +23,8 @@ export function CommandView() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [streaming, setStreaming] = useState<{ text: string; meta: Meta | null } | null>(null);
+  const [streaming, setStreaming] = useState<{ text: string; meta: Meta | null; using: string | null } | null>(null);
+  const [approval, setApproval] = useState<{ request: ApprovalRequest; answer: (allow: boolean) => void } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [lastMeta, setLastMeta] = useState<Meta | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function CommandView() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, streaming?.text]);
+  }, [messages, streaming?.text, approval]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -118,8 +120,20 @@ export function CommandView() {
       const controller = new AbortController();
       abortRef.current = controller;
       setDraft("");
-      setStreaming({ text: "", meta: null });
-      for await (const ev of svc.send(id, text, controller.signal)) {
+      setStreaming({ text: "", meta: null, using: null });
+      // A call waits here until the person answers; Stop counts as "don't allow".
+      const approve = (request: ApprovalRequest) =>
+        new Promise<boolean>((resolve) => {
+          const answer = (allow: boolean) => {
+            setApproval(null);
+            controller.signal.removeEventListener("abort", stop);
+            resolve(allow);
+          };
+          const stop = () => answer(false);
+          controller.signal.addEventListener("abort", stop, { once: true });
+          setApproval({ request, answer });
+        });
+      for await (const ev of svc.send(id, text, controller.signal, { approve })) {
         if (ev.type === "user") {
           setMessages((m) => [...m, ev.message]);
           void loadThreads();
@@ -127,7 +141,12 @@ export function CommandView() {
           setLastMeta(ev);
           setStreaming((s) => (s ? { ...s, meta: ev } : s));
         } else if (ev.type === "delta") {
-          setStreaming((s) => (s ? { ...s, text: s.text + ev.text } : s));
+          setStreaming((s) => (s ? { ...s, text: s.text + ev.text, using: null } : s));
+        } else if (ev.type === "tool-start") {
+          setStreaming((s) => (s ? { ...s, using: ev.title } : s));
+        } else if (ev.type === "tool") {
+          setMessages((m) => [...m, ev.message]);
+          setStreaming((s) => (s ? { ...s, using: null } : s));
         } else if (ev.type === "sources") {
           setLiveSources({
             refs: ev.hits.map((h) => ({ chunk_id: h.chunk.id, document_id: h.document.id, rank: h.rank, score: h.score, sources: h.sources, citation: h.citation })),
@@ -142,6 +161,7 @@ export function CommandView() {
       setNotice(errorText(err));
     } finally {
       abortRef.current = null;
+      setApproval(null);
       setStreaming(null);
       if (id) {
         setMessages(await runtime.store.listMessages(id));
@@ -282,9 +302,12 @@ export function CommandView() {
             </div>
           )}
           {messages.map((m, i) => {
-            const prev = messages[i - 1];
-            const src = m.role === "assistant" && prev?.role === "user" ? sources.get(prev.id) : undefined;
-            const unanswered = m.role === "user" && messages[i + 1]?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
+            if (m.role === "tool") return <ToolCall key={m.id} message={m} />;
+            // The user message this reply answers (tool calls may sit between them).
+            const asked = m.role === "assistant" ? messages.slice(0, i).reverse().find((x) => x.role === "user" || x.role === "assistant") : undefined;
+            const src = asked?.role === "user" ? sources.get(asked.id) : undefined;
+            const next = messages.slice(i + 1).find((x) => x.role !== "tool");
+            const unanswered = m.role === "user" && next?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
             return (
             <div key={m.id} className={`msg ${m.role}`} data-status={m.status}>
               <div className="who">{m.role === "user" ? "You" : "Fortress"}</div>
@@ -301,10 +324,11 @@ export function CommandView() {
             </div>
             );
           })}
-          {streaming && streaming.meta && (
+          {approval && <ApprovalCard request={approval.request} onAnswer={approval.answer} />}
+          {streaming && streaming.meta && !approval && (
             <div className="msg assistant streaming">
               <div className="who">Fortress</div>
-              <div className="body md">{streaming.text ? <Markdown text={streaming.text} /> : null}</div>
+              <div className="body md">{streaming.text ? <Markdown text={streaming.text} /> : streaming.using ? <p className="muted">Using {streaming.using}…</p> : null}</div>
               <div className="model">{streaming.meta.providerName} · {streaming.meta.model}</div>
               {liveSources && <Sources list={liveSources} />}
             </div>

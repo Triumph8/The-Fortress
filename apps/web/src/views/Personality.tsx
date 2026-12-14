@@ -6,6 +6,7 @@ import {
 } from "@fortress/core";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { download, errorText, safeFileName, useApp } from "../context.ts";
+import { ToolPermissions } from "./Tools.tsx";
 
 const LISTS: { key: "principles" | "communication" | "influences" | "preferences" | "safety"; label: string; hint: string }[] = [
   { key: "principles", label: "Operating principles", hint: "One per line." },
@@ -107,7 +108,12 @@ export function PersonalityView() {
             <button className="btn small" type="submit" disabled={!newAgent.trim()}>Create</button>
           </form>
         </section>
-        {selected && <Editor key={selected} id={selected} activeId={activeId} onSelect={setSelected} run={run} />}
+        {selected && (
+          <div className="stack-col">
+            <Editor key={selected} id={selected} activeId={activeId} onSelect={setSelected} run={run} />
+            <ToolPermissions key={`tools-${selected}`} agentId={selected} name={all.find((p) => p.id === selected)?.name ?? "this personality"} />
+          </div>
+        )}
       </div>
     </div>
   );

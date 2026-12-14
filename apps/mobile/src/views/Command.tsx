@@ -1,8 +1,9 @@
 /* Command: talk with the Fortress. Threads, streaming replies, Stop (the partial reply is kept and
    marked), per-conversation options (agent, library, project), the library passages each reply
-   drew on, and the same notices as the web app when no provider can answer. */
+   drew on, and the same notices as the web app when no provider can answer. With a model that can
+   call tools, each call is shown, and calls that need the user's approval wait on a card here. */
 import {
-  type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
   type RetrievalEvent,
 } from "@fortress/core";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { Markdown } from "../ui/Markdown.tsx";
 import { Button, Choice, Field, Muted, Notice, Panel, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 import { type SourceList, Sources } from "./Sources.tsx";
+import { ApprovalCard, ToolCall } from "./Tools.tsx";
 
 type Meta = Extract<ChatEvent, { type: "meta" }>;
 type Options = Omit<ConversationSettings, "conversation_id">;
@@ -27,7 +29,8 @@ export function CommandScreen() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [streaming, setStreaming] = useState<{ text: string; meta: Meta | null } | null>(null);
+  const [streaming, setStreaming] = useState<{ text: string; meta: Meta | null; using: string | null } | null>(null);
+  const [approval, setApproval] = useState<{ request: ApprovalRequest; answer: (allow: boolean) => void } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -108,13 +111,30 @@ export function CommandScreen() {
       const controller = new AbortController();
       abortRef.current = controller;
       setDraft("");
-      setStreaming({ text: "", meta: null });
-      for await (const ev of svc.send(id, text, controller.signal)) {
+      setStreaming({ text: "", meta: null, using: null });
+      // A call waits here until the person answers; Stop counts as "don't allow".
+      const approve = (request: ApprovalRequest) =>
+        new Promise<boolean>((resolve) => {
+          const answer = (allow: boolean) => {
+            setApproval(null);
+            controller.signal.removeEventListener("abort", stop);
+            resolve(allow);
+          };
+          const stop = () => answer(false);
+          controller.signal.addEventListener("abort", stop, { once: true });
+          setApproval({ request, answer });
+        });
+      for await (const ev of svc.send(id, text, controller.signal, { approve })) {
         if (ev.type === "user") {
           setMessages((m) => [...m, ev.message]);
           void loadThreads();
         } else if (ev.type === "meta") setStreaming((s) => (s ? { ...s, meta: ev } : s));
-        else if (ev.type === "delta") setStreaming((s) => (s ? { ...s, text: s.text + ev.text } : s));
+        else if (ev.type === "delta") setStreaming((s) => (s ? { ...s, text: s.text + ev.text, using: null } : s));
+        else if (ev.type === "tool-start") setStreaming((s) => (s ? { ...s, using: ev.title } : s));
+        else if (ev.type === "tool") {
+          setMessages((m) => [...m, ev.message]);
+          setStreaming((s) => (s ? { ...s, using: null } : s));
+        }
         else if (ev.type === "sources") {
           setLiveSources({
             refs: ev.hits.map((h) => ({ chunk_id: h.chunk.id, document_id: h.document.id, rank: h.rank, score: h.score, sources: h.sources, citation: h.citation })),
@@ -127,6 +147,7 @@ export function CommandScreen() {
       setNotice(errorText(err));
     } finally {
       abortRef.current = null;
+      setApproval(null);
       setStreaming(null);
       if (id) {
         setMessages(await runtime.store.listMessages(id));
@@ -205,9 +226,12 @@ export function CommandScreen() {
             </View>
           )}
           {messages.map((m, i) => {
-            const prev = messages[i - 1];
-            const src = m.role === "assistant" && prev?.role === "user" ? sources.get(prev.id) : undefined;
-            const unanswered = m.role === "user" && messages[i + 1]?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
+            if (m.role === "tool") return <ToolCall key={m.id} message={m} />;
+            // The user message this reply answers (tool calls may sit between them).
+            const asked = m.role === "assistant" ? messages.slice(0, i).reverse().find((x) => x.role === "user" || x.role === "assistant") : undefined;
+            const src = asked?.role === "user" ? sources.get(asked.id) : undefined;
+            const next = messages.slice(i + 1).find((x) => x.role !== "tool");
+            const unanswered = m.role === "user" && next?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
             const list = src ?? unanswered;
             return (
               <View key={m.id} style={s.turn}>
@@ -216,7 +240,8 @@ export function CommandScreen() {
               </View>
             );
           })}
-          {streaming && <Bubble who="assistant" text={streaming.text || "…"} model={streaming.meta?.model ?? null} live />}
+          {approval && <ApprovalCard request={approval.request} onAnswer={approval.answer} />}
+          {streaming && !approval && <Bubble who="assistant" text={streaming.text || (streaming.using ? `Using ${streaming.using}…` : "…")} model={streaming.meta?.model ?? null} live />}
           {streaming && liveSources && <Sources list={liveSources} />}
           {notice && <Notice>{notice}</Notice>}
         </ScrollView>

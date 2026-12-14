@@ -8,6 +8,7 @@ import {
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, type ImportCounts, isLegacyExport,
   isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
   PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
+  builtinTools, type ToolDefinition, type ToolSource,
 } from "@fortress/core";
 import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { buildProvider, embeddingAccess, type FoundationModelsBridge } from "@fortress/providers";
@@ -51,6 +52,8 @@ export class Runtime {
   readonly personalities: PersonalityService;
   readonly memories: MemoryService;
   readonly knowledge: KnowledgeService;
+  /* Where the orchestrator's tools come from (contracts/tools-spec.md). */
+  readonly tools: ToolSource[];
   readonly egress: Egress;
   readonly files: DeviceFiles | null;
   readonly embeddings: OnDeviceEmbeddings | null;
@@ -80,8 +83,9 @@ export class Runtime {
       embeddings: () => this.embeddingAccess(),
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });
+    this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge })];
     this.conversations = new ConversationService({
-      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge,
+      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, foundationModels, ...(pause ? { pause } : {}) });
@@ -152,6 +156,11 @@ export class Runtime {
       }
     }
     return result ?? { ok: false, message: "The provider finished without a structured reply." };
+  }
+
+  /* Every tool an agent could be given, for the permissions screen. */
+  async toolCatalog(): Promise<ToolDefinition[]> {
+    return (await Promise.all(this.tools.map((t) => t.catalog()))).flat();
   }
 
   /* What the library's semantic index uses, if it can be used: the embedding built into iOS

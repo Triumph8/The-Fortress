@@ -12,6 +12,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText, safeFileName, useApp } from "../context.ts";
 import { Button, Choice, Confirm, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
+import { ToolPermissions } from "./Tools.tsx";
 
 const LISTS: { key: "principles" | "communication" | "influences" | "preferences" | "safety"; label: string; hint: string }[] = [
   { key: "principles", label: "Operating principles", hint: "One per line." },
@@ -107,6 +108,7 @@ export function PersonalityScreen() {
       </Panel>
 
       {selected && <Editor key={selected} id={selected} activeId={activeId} onSelect={setSelected} run={run} />}
+      {selected && <ToolPermissions key={`tools-${selected}`} agentId={selected} name={all.find((p) => p.id === selected)?.name ?? "this personality"} />}
     </ScrollView>
   );
 }

@@ -566,3 +566,21 @@ button.link:hover { text-decoration: underline; }
 
 /* text that sits straight on the ice background keeps a faint white halo, so the crystals never cost legibility */
 .msg .who, .msg .model, .topbar .sub, .empty, .welcome p, .view > .hint, .result { text-shadow: 0 0 4px #fff, 0 0 10px rgba(255, 255, 255, 0.9); }
+
+/* ------------------------------------------------------------ tools (M5) */
+.stack-col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.approval { margin: 10px 0; padding: 14px 16px; border: 1.5px solid rgba(200, 130, 20, 0.7); border-radius: 10px; background: rgba(255, 248, 235, 0.97); }
+.approval h3 { margin: 0 0 6px; font-size: 15px; color: var(--ice); }
+.approval p { margin: 0 0 8px; }
+.approval pre, .tool-call pre { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: var(--well, rgba(236, 246, 254, 0.92)); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.approval .row { display: flex; gap: 8px; }
+.tool-call { margin: 6px 0; padding: 6px 10px; border: 1px dashed rgba(40, 110, 180, 0.42); border-radius: 8px; background: rgba(236, 246, 254, 0.9); max-width: 92%; }
+.tool-call summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.tool-call .t { font-weight: 600; color: var(--ice); }
+.tool-call .args { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tool-call pre { margin-top: 8px; }
+.tool-grants { list-style: none; margin: 8px 0 0; padding: 0; }
+.tool-grants li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.tool-grants select { min-width: 130px; }
+.tool-grants li { flex-wrap: wrap; }
+.tool-grants li > div { flex: 1 1 240px; min-width: 0; }

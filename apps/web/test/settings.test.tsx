@@ -35,7 +35,7 @@ describe("Settings (acceptance 17, 12, 13)", () => {
     await waitFor(() => expect(within(card).getByTestId("provider-status").textContent).toBe("Available · 1 model"));
     expect(card.textContent).toContain("fortress-mock");
     expect(card.textContent).toContain("context 4,096 tokens");
-    expect(card.textContent).toContain("no tools");
+    expect(card.textContent).toContain("tools");
     expect(card.textContent).toContain("On this device");
     expect((within(card).getByRole("radio") as HTMLInputElement).checked).toBe(true);
   });

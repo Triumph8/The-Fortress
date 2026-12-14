@@ -7,7 +7,7 @@ import {
   type ImportCounts, isLegacyExport, LegacyImportError, type LegacyNote,
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, isoFromMs,
   KnowledgeService, MemoryService, type MergeStrategy, parseBundle, type ParseResult, PersonalityService, type ProviderConfig,
-  type ProviderStatus, withDefaults,
+  type ProviderStatus, withDefaults, builtinTools, type ToolDefinition, type ToolSource,
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
 import { createExtractor, type PdfReader } from "@fortress/ingest";
@@ -41,6 +41,8 @@ export class Runtime {
   readonly conversations: ConversationService;
   readonly personalities: PersonalityService;
   readonly knowledge: KnowledgeService;
+  /* Where the orchestrator's tools come from (contracts/tools-spec.md). */
+  readonly tools: ToolSource[];
   readonly memories: MemoryService;
   readonly egress: Egress;
   private readonly auditListeners = new Set<() => void>();
@@ -63,8 +65,9 @@ export class Runtime {
       embeddings: () => this.embeddingAccess(),
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });
+    this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge })];
     this.conversations = new ConversationService({
-      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge,
+      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, ...(pause ? { pause } : {}) });
@@ -121,6 +124,11 @@ export class Runtime {
   }
 
   /* The server chosen for the library's semantic index, if it can be used. */
+  /* Every tool an agent could be given, for the permissions screen. */
+  async toolCatalog(): Promise<ToolDefinition[]> {
+    return (await Promise.all(this.tools.map((t) => t.catalog()))).flat();
+  }
+
   async embeddingAccess(): Promise<EmbeddingAccess> {
     const id = (await this.settings()).embedding_provider_id as string | null;
     if (!id) return { available: false, reason: "No embedding model is configured." };
