@@ -12,6 +12,7 @@ import { openNativeDriver } from "@fortress/storage-native";
 import { render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import type { DeviceFiles } from "../src/device-files.ts";
+import type { Documents } from "../src/documents.ts";
 import { openNodeExpoSqlite } from "../../../packages/storage-native/test/node-expo-sqlite.ts";
 import { readBuildInfo } from "../src/build-info.ts";
 import { Runtime } from "../src/runtime.ts";
@@ -39,7 +40,7 @@ export function scriptedFiles() {
 
 export const nodeHash = async (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
-export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown> } = {}) {
+export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown>; documents?: Documents } = {}) {
   const driver = await openNativeDriver(openNodeExpoSqlite());
   let t = Date.parse("2026-12-13T10:00:00.000Z");
   const clock = { nowMs: () => (t += 1) };
@@ -58,9 +59,10 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
   const runtime = await new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport, settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null),
+    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null, opts.documents ?? null),
     foundationModels: opts.foundationModels ?? null,
     hash: nodeHash,
+    ...(opts.documents ? { pdf: opts.documents.pdf, ocr: opts.documents.ocr } : {}),
     files: opts.files ?? scriptedFiles(),
   }).init();
   await opts.seed?.(runtime); // data that exists before the screen opens

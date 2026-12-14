@@ -32,4 +32,13 @@ while read -r bin; do
 done < <(binaries)
 [ "$strong" = no ] || fail "FoundationModels is linked strongly: the app would not start before iOS 26"
 [ "$weak" = yes ] || fail "FoundationModels is not linked: Apple's model would be unavailable"
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, $(du -sh "$app" | cut -f1) in all"
+# The documents module (M4): registered with Expo, and PDFKit and Vision linked.
+strings -a "$exe" | grep "FortressDocumentsModule" >/dev/null || fail "the documents module is not registered in the app"
+for fw in PDFKit Vision; do
+  linked=no
+  while read -r bin; do
+    if otool -L "$bin" | grep "/$fw.framework/" >/dev/null; then linked=yes; fi
+  done < <(binaries)
+  [ "$linked" = yes ] || fail "$fw is not linked: PDF text or text recognition would be missing"
+done
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, $(du -sh "$app" | cut -f1) in all"

@@ -436,6 +436,12 @@ function appleText(st: BuildInfo["appleModel"]): string {
   return APPLE_REASON[st.reason ?? ""] ?? `not available (${st.reason ?? "no reason given"})`;
 }
 
+function documentsText(st: BuildInfo["documents"]): string {
+  if (!st) return "not in this build: PDFs and images are kept for later";
+  if ("error" in st) return `could not check: ${st.error}`;
+  return `PDF text and text recognition on this iPhone · ${st.languages.length} recognition languages`;
+}
+
 function Build() {
   const { runtime } = useApp();
   const [info, setInfo] = useState<BuildInfo | null>(null);
@@ -450,6 +456,7 @@ function Build() {
     ["SQLite", info.sqlite],
     ["Full-text search (FTS5)", info.fts5 ? "works" : "missing: the library's keyword search will not work"],
     ["Apple on-device model", appleText(info.appleModel)],
+    ["Documents (PDF, OCR)", documentsText(info.documents)],
   ] : [];
   return (
     <Panel label="This build">

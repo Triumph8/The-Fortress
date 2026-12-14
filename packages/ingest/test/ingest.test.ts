@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strToU8 } from "fflate";
 import type { Extraction } from "@fortress/core";
-import { createExtractor, decodeUtf8, detectFormat, type PdfReader } from "../src/index.ts";
+import { createExtractor, decodeUtf8, detectFormat, type OcrReader, type PdfReader } from "../src/index.ts";
 import { makeDocx, makeEpub, makePdf, OLE_DOC_HEADER, PNG_1X1 } from "./fixtures.ts";
 
 /* pdf.js, as the web app uses it (legacy build for Node). */
@@ -148,6 +148,59 @@ describe("extraction", () => {
 
   it("images need OCR and have no text", async () => {
     expect(ok(await run("photo.png", PNG_1X1))).toMatchObject({ format: "image", mediaType: "image/png", needsOcr: true, blocks: [] });
+  });
+
+  describe("with text recognition (OCR) on the device", () => {
+    const calls: unknown[] = [];
+    const ocr: OcrReader = async (_bytes, target) => {
+      calls.push(target);
+      if (target.kind === "image") return [{ page: 1, text: "SALT  2 kg\nRICE  5 kg", confidence: 0.92 }];
+      return target.pages.map((page) => ({ page, text: page === 4 ? "" : `Scanned page ${page} text.`, confidence: 0.8 }));
+    };
+    const withOcr = createExtractor({ pdf: pdfjsReader, ocr });
+
+    it("reads an image's text, says it came from OCR, and with what confidence", async () => {
+      const e = ok(await withOcr({ name: "label.png", bytes: PNG_1X1 }));
+      expect(e).toMatchObject({ format: "image", needsOcr: false, pageCount: null });
+      expect(e.blocks).toEqual([{ text: "SALT  2 kg\nRICE  5 kg", page: null, heading: "" }]);
+      expect(e.problems).toEqual([{ level: "warning", message: expect.stringMatching(/^The text was read from the image by text recognition \(OCR\) on this device, confidence 92%\. Check quotations/) }]);
+      expect(e.confidence).toBeCloseTo(0.828);
+    });
+
+    it("recognises only the PDF pages without a text layer, in page order, and lists pages it could not read", async () => {
+      calls.length = 0;
+      const e = ok(await withOcr({ name: "mixed.pdf", bytes: makePdf([["Typed page one."], [], ["Typed page three."], []]) }));
+      expect(calls).toEqual([{ kind: "pdf", pages: [2, 4] }]);
+      expect(e.blocks.map((b) => [b.page, b.text.trim()])).toEqual([[1, "Typed page one."], [2, "Scanned page 2 text."], [3, "Typed page three."]]);
+      expect(e.needsOcr).toBe(false);
+      expect(e.problems).toEqual([
+        { level: "warning", message: expect.stringMatching(/^1 page had no text layer and was read by text recognition \(OCR\) on this device: 2, confidence 80%/) },
+        { level: "error", message: "No text was recognised on 1 of 4 pages: 4." },
+      ]);
+      expect(e.confidence).toBeCloseTo((0.85 * 2 + 0.9 * 0.8) / 4);
+    });
+
+    it("a fully scanned PDF is indexed through OCR instead of waiting for it", async () => {
+      const e = ok(await withOcr({ name: "scan.pdf", bytes: makePdf([[], []]) }));
+      expect(e.needsOcr).toBe(false);
+      expect(e.blocks.map((b) => b.page)).toEqual([1, 2]);
+    });
+
+    it("when recognition fails, the file is kept for later with the reason", async () => {
+      const failing = createExtractor({ pdf: pdfjsReader, ocr: async () => { throw new Error("Vision is unavailable"); } });
+      const img = ok(await failing({ name: "label.png", bytes: PNG_1X1 }));
+      expect(img).toMatchObject({ needsOcr: true, problems: [{ level: "error", message: "Text recognition (OCR) failed: Vision is unavailable" }] });
+      const pdf = ok(await failing({ name: "scan.pdf", bytes: makePdf([[], []]) }));
+      expect(pdf.needsOcr).toBe(true);
+      expect(pdf.problems[0]).toEqual({ level: "error", message: "Text recognition (OCR) failed: Vision is unavailable" });
+    });
+
+    it("an image with no recognisable text is reported, not indexed", async () => {
+      const blank = createExtractor({ ocr: async () => [{ page: 1, text: "  ", confidence: 0 }] });
+      const e = ok(await blank({ name: "sky.png", bytes: PNG_1X1 }));
+      expect(e.blocks).toEqual([]);
+      expect(e.problems).toEqual([{ level: "error", message: "Text recognition (OCR) found no text in this image." }]);
+    });
   });
 
   it("unsupported files are reported, not extracted", async () => {

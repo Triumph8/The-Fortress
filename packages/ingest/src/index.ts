@@ -3,10 +3,10 @@
    (pdf.js in the browser; PDFKit on iPhone later). */
 
 import type { DocumentFormat, Extraction, Extractor, IncomingFile } from "@fortress/core";
-import { extractDocx, extractEpub, extractHtml, extractMarkdown, extractPdf, extractTxt, type PdfReader, unzipEntries } from "./formats.ts";
+import { extractDocx, extractEpub, extractHtml, extractImage, extractMarkdown, extractPdf, extractTxt, type OcrReader, type PdfReader, unzipEntries } from "./formats.ts";
 import { decodeText } from "./text.ts";
 
-export { htmlToBlocks, pdfDate, type PdfReader, type PdfText } from "./formats.ts";
+export { htmlToBlocks, type OcrPage, type OcrReader, pdfDate, type PdfReader, type PdfText } from "./formats.ts";
 export { decodeText, decodeUtf8 } from "./text.ts";
 
 export const SUPPORTED_DESCRIPTION = "PDF, Word (.docx), EPUB, HTML, Markdown and plain text; images are kept for text recognition later";
@@ -71,6 +71,8 @@ export function detectFormat(name: string, bytes: Uint8Array): Detected {
 
 export interface ExtractorOptions {
   pdf?: PdfReader;
+  /* Text recognition for images and PDF pages without a text layer; without it they are kept for later. */
+  ocr?: OcrReader;
 }
 
 export function createExtractor(opts: ExtractorOptions = {}): Extractor {
@@ -83,12 +85,8 @@ export function createExtractor(opts: ExtractorOptions = {}): Extractor {
       case "html": return extractHtml(file.bytes);
       case "docx": return extractDocx(file.bytes);
       case "epub": return extractEpub(file.bytes);
-      case "pdf": return extractPdf(file.bytes, opts.pdf);
-      case "image":
-        return {
-          kind: "extracted", format: "image", mediaType: d.mediaType, title: null, author: null, sourceUpdatedAt: null, pageCount: null,
-          blocks: [], problems: [], confidence: 0, needsOcr: true,
-        };
+      case "pdf": return extractPdf(file.bytes, opts.pdf, opts.ocr);
+      case "image": return extractImage(file.bytes, d.mediaType, opts.ocr);
     }
   };
 }

@@ -270,6 +270,46 @@ export interface PdfText {
 /* Reads a PDF's text layer. Throws an Error whose name is "PasswordException" for protected files. */
 export type PdfReader = (bytes: Uint8Array) => Promise<PdfText>;
 
+/* Text recognition (OCR) on the device: an image (each frame of a multi-page TIFF is a page), or
+   the listed pages (1-based) of a PDF rendered as images. Confidence is 0–1. Pages with no text
+   come back with "". Throws when recognition cannot run. */
+export interface OcrPage {
+  page: number;
+  text: string;
+  confidence: number;
+}
+export type OcrReader = (bytes: Uint8Array, target: { kind: "image" } | { kind: "pdf"; pages: number[] }) => Promise<OcrPage[]>;
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const OCR_NOTE = "Check quotations from it against the original.";
+
+/* An image: its text through OCR when the device has it, otherwise kept for later. */
+export async function extractImage(bytes: Uint8Array, mediaType: string, ocr: OcrReader | undefined): Promise<Extraction> {
+  const base = { format: "image" as const, mediaType, title: null, author: null, sourceUpdatedAt: null };
+  if (!ocr) return extracted({ ...base, pageCount: null, blocks: [], problems: [], confidence: 0, needsOcr: true });
+  let pages: OcrPage[];
+  try {
+    pages = await ocr(bytes, { kind: "image" });
+  } catch (e) {
+    return extracted({
+      ...base, pageCount: null, blocks: [], confidence: 0, needsOcr: true,
+      problems: [{ level: "error", message: `Text recognition (OCR) failed: ${(e as Error)?.message ?? String(e)}` }],
+    });
+  }
+  const read = pages.filter((p) => p.text.trim());
+  const multi = pages.length > 1;
+  const blocks = read.map((p) => ({ text: p.text, page: multi ? p.page : null, heading: "" }));
+  const confidence = read.length ? read.reduce((s, p) => s + p.confidence, 0) / read.length : 0;
+  const problems: Problem[] = read.length
+    ? [{ level: "warning", message: `The text was read from the image by text recognition (OCR) on this device, confidence ${pct(confidence)}. ${OCR_NOTE}` }]
+    : [{ level: "error", message: "Text recognition (OCR) found no text in this image." }];
+  if (read.length && read.length < pages.length) {
+    const blank = pages.filter((p) => !p.text.trim()).map((p) => p.page);
+    problems.push({ level: "error", message: `No text was recognised on ${blank.length} of ${pages.length} pages: ${listPages(blank)}.` });
+  }
+  return extracted({ ...base, pageCount: multi ? pages.length : null, blocks, problems, confidence: confidence * 0.9 });
+}
+
 /* "D:20240131120000Z" → ISO */
 export function pdfDate(s: string | null): string | null {
   if (!s) return null;
@@ -279,7 +319,7 @@ export function pdfDate(s: string | null): string | null {
   return isoDate(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`);
 }
 
-export async function extractPdf(bytes: Uint8Array, reader: PdfReader | undefined): Promise<Extraction> {
+export async function extractPdf(bytes: Uint8Array, reader: PdfReader | undefined, ocr?: OcrReader): Promise<Extraction> {
   const mediaType = "application/pdf";
   if (!reader) return { kind: "failed", format: "pdf", mediaType, message: "PDF reading is not available on this device yet. The file was kept and can be indexed later." };
   let pdf: PdfText;
@@ -297,14 +337,42 @@ export async function extractPdf(bytes: Uint8Array, reader: PdfReader | undefine
     else blocks.push({ text: t, page: i + 1, heading: "" });
   });
   const problems: Problem[] = [];
-  const needsOcr = pdf.pages.length > 0 && empty.length === pdf.pages.length;
-  if (!needsOcr && empty.length) {
-    problems.push({ level: "error", message: `${empty.length} of ${pdf.pages.length} pages have no text layer (likely scanned): ${listPages(empty)}. They need text recognition (OCR).` });
+  let unread = empty;
+  let ocrScore = 0; // sum of OCR confidence over the pages it read
+  let ocrRan = false;
+  if (empty.length && ocr) {
+    try {
+      const got = await ocr(bytes, { kind: "pdf", pages: empty });
+      const read = got.filter((p) => empty.includes(p.page) && p.text.trim());
+      for (const p of read) blocks.push({ text: p.text, page: p.page, heading: "" });
+      blocks.sort((a, b) => a.page! - b.page!);
+      ocrScore = read.reduce((s, p) => s + p.confidence, 0);
+      unread = empty.filter((n) => !read.some((p) => p.page === n));
+      ocrRan = true;
+      if (read.length) {
+        problems.push({
+          level: "warning",
+          message: `${read.length} page${read.length === 1 ? "" : "s"} had no text layer and ${read.length === 1 ? "was" : "were"} read by text recognition (OCR) on this device: ${listPages(read.map((p) => p.page))}, confidence ${pct(ocrScore / read.length)}. ${OCR_NOTE}`,
+        });
+      }
+    } catch (e) {
+      problems.push({ level: "error", message: `Text recognition (OCR) failed: ${(e as Error)?.message ?? String(e)}` });
+    }
+  }
+  const needsOcr = pdf.pages.length > 0 && unread.length === pdf.pages.length;
+  if (!needsOcr && unread.length) {
+    problems.push({
+      level: "error",
+      message: ocrRan
+        ? `No text was recognised on ${unread.length} of ${pdf.pages.length} pages: ${listPages(unread)}.`
+        : `${unread.length} of ${pdf.pages.length} pages have no text layer (likely scanned): ${listPages(unread)}. They need text recognition (OCR).`,
+    });
   }
   if (!pdf.pages.length) problems.push({ level: "error", message: "The PDF has no pages." });
+  const textPages = pdf.pages.length - empty.length;
   return extracted({
     format: "pdf", mediaType, title: pdf.title?.trim() || null, author: pdf.author?.trim() || null, sourceUpdatedAt: pdfDate(pdf.modified),
-    pageCount: pdf.pages.length, blocks, problems, needsOcr, confidence: pdf.pages.length ? 0.85 * (1 - empty.length / pdf.pages.length) : 0,
+    pageCount: pdf.pages.length, blocks, problems, needsOcr, confidence: pdf.pages.length ? (0.85 * textPages + 0.9 * ocrScore) / pdf.pages.length : 0,
   });
 }
 

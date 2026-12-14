@@ -9,7 +9,7 @@ import {
   isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
   PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
 } from "@fortress/core";
-import { createExtractor, decodeUtf8, type PdfReader } from "@fortress/ingest";
+import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { buildProvider, embeddingAccess, type FoundationModelsBridge } from "@fortress/providers";
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
@@ -33,8 +33,10 @@ export interface RuntimeOptions {
   foundationModels?: FoundationModelsBridge | null;
   /* SHA-256 of imported files (the library's duplicate check). */
   hash: Hasher;
-  /* PDF text; without one, PDFs are kept and marked for indexing later. */
+  /* PDF text and text recognition (the documents module); without them, PDFs and images are kept
+     and marked for indexing later. */
   pdf?: PdfReader;
+  ocr?: OcrReader;
   /* The file picker and share sheet. */
   files?: DeviceFiles | null;
 }
@@ -69,7 +71,7 @@ export class Runtime {
     this.files = opts.files ?? null;
     this.knowledge = new KnowledgeService({
       repo: store, clock, ids, hash: opts.hash,
-      extract: createExtractor(opts.pdf ? { pdf: opts.pdf } : {}),
+      extract: createExtractor({ ...(opts.pdf ? { pdf: opts.pdf } : {}), ...(opts.ocr ? { ocr: opts.ocr } : {}) }),
       embeddings: () => this.embeddingAccess(),
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });

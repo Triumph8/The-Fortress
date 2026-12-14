@@ -52,11 +52,14 @@ sleep 8
 read_screen settings "Network" "Local network"
 xcrun simctl openurl "$udid" "fortress://settings?show=build"
 sleep 8
-read_screen build "This build" "Full-text search" "Apple on-device model"
+read_screen build "This build" "Full-text search" "Apple on-device model" "Documents (PDF, OCR)"
 # GitHub's Macs are virtual machines without Apple Intelligence, so the model should be reported
 # unavailable here, with a reason, and the app must keep running.
 apple=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Apple on-device model" | tail -1)
 echo "::notice title=Apple on-device model (Simulator)::$apple"
+documents=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Documents (PDF, OCR)" | tail -1)
+echo "::notice title=Documents module (Simulator)::$documents"
+grep -qiF "text recognition on this iPhone" <<<"$documents" || fail "the documents module is not working in the app: $documents"
 running || fail "the app stopped while switching screens"
 xcrun simctl terminate "$udid" "$id"
 data=$(xcrun simctl get_app_container "$udid" "$id" data)

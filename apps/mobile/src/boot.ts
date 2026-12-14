@@ -1,7 +1,7 @@
 /* Production start-up on the iPhone: the database file in the app's private storage (expo-sqlite),
    the schema brought up to date, Expo's fetch behind the gateway, IDs from the system's secure
-   random source, and Apple's on-device model through the app's native module (on-device, no
-   network). Nothing here reaches the network: providers are only contacted when the user
+   random source, Apple's on-device model, and PDF text and text recognition through the app's
+   native modules (on-device, no network). Nothing here reaches the network: providers are only contacted when the user
    has added one and switched on the matching network setting. */
 
 import { createUuidV7, type Hasher, isoFromMs } from "@fortress/core";
@@ -12,6 +12,7 @@ import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
 import { openDatabaseAsync } from "expo-sqlite";
 import { readBuildInfo } from "./build-info.ts";
 import { nativeFiles } from "./device-files.ts";
+import { nativeDocuments } from "./documents.ts";
 import { nativeFoundationModels } from "./foundation-models.ts";
 import { Runtime } from "./runtime.ts";
 
@@ -31,12 +32,14 @@ export async function bootNative(): Promise<Runtime> {
   const ids = createUuidV7(clock.nowMs, (n) => getRandomValues(new Uint8Array(n)));
   const pause = () => new Promise<void>((r) => setTimeout(r, 35));
   const foundationModels = nativeFoundationModels();
+  const documents = nativeDocuments();
   const runtime = new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createNativeEgress({ settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, textDecoding(), foundationModels),
+    build: () => readBuildInfo(driver, textDecoding(), foundationModels, documents),
     foundationModels,
     hash: nativeHash,
+    ...(documents ? { pdf: documents.pdf, ocr: documents.ocr } : {}),
     files: nativeFiles,
   });
   return runtime.init();
