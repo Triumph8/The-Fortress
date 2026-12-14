@@ -18,7 +18,7 @@ else
   signing=()
 fi
 xcodebuild -quiet -workspace "$ws" -scheme "$scheme" -configuration Release -sdk "$sdk" -destination "$dest" \
-  -derivedDataPath build "${signing[@]}" build
+  -derivedDataPath build ${signing[@]+"${signing[@]}"} build
 app=$(find "build/Build/Products/Release-$sdk" -maxdepth 1 -name "*.app" | head -1)
 bash ios-ci/check-app.sh "$app" "$target"
 rm -rf out && mkdir -p out
