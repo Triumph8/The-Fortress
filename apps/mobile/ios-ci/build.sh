@@ -12,13 +12,14 @@ scheme=$(basename "$ws" .xcworkspace)
 if [ "$target" = device ]; then
   sdk=iphoneos; dest="generic/platform=iOS"
   # No signing here: the owner signs the .ipa on their PC with a free Apple ID (Sideloadly).
-  signing=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
+  settings=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
 else
   sdk=iphonesimulator; dest="generic/platform=iOS Simulator"
-  signing=()
+  # Apple-silicon simulator only: the runner is arm64, and building x86_64 too doubles the time.
+  settings=(ARCHS=arm64 ONLY_ACTIVE_ARCH=NO)
 fi
 xcodebuild -quiet -workspace "$ws" -scheme "$scheme" -configuration Release -sdk "$sdk" -destination "$dest" \
-  -derivedDataPath build ${signing[@]+"${signing[@]}"} build
+  -derivedDataPath build "${settings[@]}" build
 app=$(find "build/Build/Products/Release-$sdk" -maxdepth 1 -name "*.app" | head -1)
 bash ios-ci/check-app.sh "$app" "$target"
 rm -rf out && mkdir -p out

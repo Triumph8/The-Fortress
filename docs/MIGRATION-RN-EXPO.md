@@ -314,6 +314,21 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
    Wi-Fi, and the local-network permission prompt. *Open decision:* D17 (device backups).
 5. **M2d: first build and sideload.** EAS (or GitHub Actions macOS) unsigned `.ipa` →
    AltStore/Sideloadly with a free Apple ID → installs and runs offline. Document the 7-day refresh.
+   **Built (2026-12-14), install pending:** compiled on GitHub's macOS runners rather than EAS
+   (decision D18: no Expo account, no build quota). `.github/workflows/ios.yml` runs two jobs:
+   * **device:** `expo prebuild` plus `xcodebuild` with signing off produce an 11–12 MB unsigned
+     `.ipa`, kept 30 days as the run's artifact. Checks: no entitlements, which a free Apple ID could
+     not sign; bundle id; local-network keys; arm64; Hermes bytecode; FTS5 compiled into SQLite.
+   * **simulator:** the same app on an iPhone 17 Pro Simulator (iOS 26.5, Xcode 26.6). It starts and
+     stays running. Its screens are read from screenshots with Apple's Vision text recognition.
+     Settings → This build reports Hermes, text decoding built into the engine (Hermes ships inside
+     the app, so this holds on the device too), SQLite 3.53.3, and FTS5 works. The database the app
+     created has migrations 1 and 2, the FTS5 index and the default personality.
+
+   Install steps, the 7-day refresh and the free-Apple-ID limits are in
+   [IPHONE-INSTALL.md](IPHONE-INSTALL.md); the owner signs with Sideloadly.
+   *Still needs the device (T5):* installing with a free Apple ID, starting in Airplane Mode, and
+   LM Studio streaming over Wi-Fi with the local-network prompt.
 6. **M3 onward** as in §11, each step with its own tests and commit.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.
