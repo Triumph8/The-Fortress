@@ -185,7 +185,7 @@ ingest still builds the extraction for every platform and the web app is unchang
 
 **`fortress-embeddings`**: `NaturalLanguage` `NLContextualEmbedding` *(verify availability per language)*
 → implements the `EmbeddingProvider` interface defined in this branch.
-*As built (M4), a change for the owner's approval:* the module uses `NLEmbedding.sentenceEmbedding`
+*As built (M4), approved by the owner on 2026-12-14:* the module uses `NLEmbedding.sentenceEmbedding`
 instead. That is the sentence embedding iOS already has for each language, so nothing is
 downloaded. `NLContextualEmbedding` needs its assets downloaded from Apple first
 (`requestAssets`), which would have to be an explicit user action through the Internet switch. It
