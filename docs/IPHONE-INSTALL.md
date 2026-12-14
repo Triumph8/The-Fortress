@@ -1,0 +1,105 @@
+# Installing The Fortress on your iPhone
+
+The iPhone app is compiled on GitHub's macOS build servers (`.github/workflows/ios.yml`), never on
+the Windows laptop. Each build produces an **unsigned** app file (`.ipa`). You sign it on your PC
+with your own Apple ID, using Sideloadly, and it installs over USB. No paid Apple developer account
+and no Expo account are needed.
+
+Facts about Apple's limits and Sideloadly are as of December 2026. Check
+[sideloadly.io](https://sideloadly.io) and its FAQ before installing, because Apple changes these rules.
+
+## What a free Apple ID allows
+
+- **The app stops opening after 7 days.** Install it again with the same Apple ID (step 6). Your
+  data stays, as long as you install over the old copy and don't delete the app first.
+- **Up to 3 sideloaded apps per device** at a time, and a limited number of new app IDs a week. The
+  Fortress uses one.
+- **Developer Mode** has to be on (iOS 16 and later).
+- **Your Apple ID password goes to Sideloadly,** which signs in to Apple for you. Sideloadly is a
+  third-party tool, not made by Apple. If you prefer, use a separate Apple ID made just for this.
+  The Fortress itself never sees or stores any Apple ID.
+
+## One-time setup on the PC
+
+1. Install **iTunes** and **iCloud** from Apple's website, not the Microsoft Store versions.
+   Sideloadly needs Apple's own versions. If the Microsoft Store versions are installed, uninstall them first.
+2. Install **Sideloadly** from [sideloadly.io](https://sideloadly.io). Download it only from there.
+3. Connect the iPhone with a USB cable, unlock it and tap **Trust** when it asks about this computer.
+
+## Each install (and every 7 days)
+
+1. **Get the app file.** On GitHub, open the repository's **Actions** tab, then **iPhone build**.
+   Open the newest run on `main` that has a green tick. Under **Artifacts**, download
+   **TheFortress-unsigned-ipa**. You need to be signed in to GitHub. Unzip it to get
+   `TheFortress-unsigned.ipa`. GitHub keeps each build's file for 30 days.
+2. **Open Sideloadly.** Drag the `.ipa` onto it, check that your iPhone is selected, and enter your
+   Apple ID's email address.
+3. **Click Start.** You type your Apple ID password, and the verification code if Apple asks for one,
+   into Sideloadly yourself. It signs the app and installs it. This takes a minute or two.
+4. **First time only, on the iPhone:**
+   - **Settings → General → VPN & Device Management.** Under Developer App, tap your Apple ID and
+     tap **Trust**.
+   - **Settings → Privacy & Security → Developer Mode.** Turn it on. The iPhone restarts; confirm
+     when it asks. The switch only appears after a developer-signed app has been installed once.
+5. **Open The Fortress.**
+6. **Within 7 days, do steps 2 and 3 again** with the same file or a newer one. Sideloadly can also
+   refresh apps automatically while the PC is on and the iPhone is reachable. See its FAQ.
+
+**Deleting the app from the iPhone deletes its data.** To update, install over the old copy instead.
+
+## First checks
+
+The aim (acceptance test T5 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md)) is that the app installs
+and works offline.
+
+1. Turn on **Airplane Mode** and open the app. It should start and show the Command screen.
+2. Go to **Settings → This build**. It checks the device each time the app starts:
+   - **JavaScript engine:** should say Hermes.
+   - **Text decoding:** "built into the engine" or "the app's own decoder". Either works; this tells
+     us which one your iOS uses.
+   - **SQLite:** the version the app carries.
+   - **Full-text search (FTS5):** should say "works". The library's keyword search needs it.
+3. Add the **test provider** in Settings and send a message in Command. It replies word by word, with
+   no network.
+4. Force-quit the app and open it again. The conversation is still there.
+
+## Using LM Studio on your computer (optional)
+
+LM Studio is optional; the app works without it.
+
+1. In LM Studio, load a model and start the server with **Serve on Local Network** switched on. Note
+   the computer's address, for example `http://192.168.1.20:1234/v1`. Don't use `localhost`: on the
+   iPhone, that means the phone itself.
+2. In the app, turn on **Settings → Network → Local network**, then **Add a model server…** with that
+   address.
+3. The first time, iOS asks whether The Fortress may find devices on your local network. Tap **Allow**.
+   If you tap Don't Allow, change it later in **Settings → Privacy & Security → Local Network**.
+4. The iPhone and the computer must be on the same Wi-Fi. Every request appears in the app's audit log.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Sideloadly doesn't see the iPhone | Reinstall iTunes from Apple's website; unlock the phone and tap Trust; try another cable. |
+| "Untrusted Developer" when opening | Step 4: trust your Apple ID under VPN & Device Management. |
+| "Developer Mode required" | Step 4: turn on Developer Mode and let the phone restart. |
+| The app won't open after a week | The 7-day signature ran out. Install again (step 6); your data is kept. |
+| Maximum number of apps / app IDs | A free Apple ID allows 3 sideloaded apps at a time and a few new app IDs a week. Remove another sideloaded app, or wait a few days. |
+| The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |
+
+## How the build is checked before you get it
+
+Each build runs two jobs on GitHub's macOS servers:
+
+- **iPhone job:**
+  - Compiles the app for iPhone with signing off.
+  - Checks that the project asks for no entitlement a free Apple ID can't sign.
+  - Checks that the app has the local-network permission text.
+  - Checks that it is built for arm64, with Hermes bytecode and SQLite with FTS5 compiled in.
+- **Simulator job:**
+  - Starts the same app on an iOS Simulator and checks that it stays running.
+  - Takes screenshots of Command and Settings → This build, and reads their text.
+  - Checks the database the app created: all migrations, the FTS5 index and the default personality.
+
+The screenshots are kept with the run as the **simulator-screenshots** artifact. A simulator is not
+your iPhone: the first install on the device is still the real test.

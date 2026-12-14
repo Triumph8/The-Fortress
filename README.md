@@ -93,8 +93,14 @@ select them. `node scripts/make-samples.ts` rebuilds them.
 browser app. So far it has **Command** (threads, streaming replies, Stop) and **Settings**
 (network switches, the test provider, LM Studio on your network, the audit log), in the same
 ice-crystal look, with its database on the phone (expo-sqlite). The library, memory and
-personality screens, export and import come at M4. It has not run on an iPhone yet: that is M2d,
-which needs a free Expo account and your Apple ID. It is installed separately from the rest:
+personality screens, export and import come at M4.
+
+**To install it on your iPhone:** GitHub's macOS servers compile it on every change (the "iPhone build"
+workflow). You download the unsigned app file from there and sign it on your PC with your own Apple ID
+using Sideloadly. A free Apple ID works, but the app then has to be reinstalled every 7 days (your data
+is kept). Step by step: [docs/IPHONE-INSTALL.md](docs/IPHONE-INSTALL.md).
+
+For development it is installed separately from the rest:
 
 ```
 cd apps/mobile
@@ -106,7 +112,7 @@ npm test
 
 ```
 npm run check          # architecture lint, typecheck, 344 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 12 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check:mobile   # the iPhone app: typecheck, 14 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

@@ -2,7 +2,8 @@
 # Compile the iPhone app on macOS. Usage: ios-ci/build.sh device|simulator (run from apps/mobile).
 set -euo pipefail
 target="${1:?device or simulator}"
-xcodebuild -version
+source "$(dirname "$0")/report.sh"
+echo "::notice title=Toolchain ($target)::$(xcodebuild -version | tr "\n" " ")- simulators: $(xcrun simctl list runtimes | grep -o "iOS [0-9.]*" | tr "\n" " ")"
 CI=1 npx expo prebuild --platform ios --no-install
 (cd ios && pod install)
 bash ios-ci/check-entitlements.sh

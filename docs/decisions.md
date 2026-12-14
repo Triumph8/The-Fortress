@@ -80,3 +80,9 @@ first: add a new entry that supersedes the old one, never edit history.
 **Options:** (a) leave the iOS default: the database is in device backups, which protects against losing the phone; (b) exclude the database from backups by default, with a switch in Settings to include it; the only copies are then the phone and the owner's own exports (export arrives on the iPhone at M4). Excluding needs a few lines of native code (the "exclude from backup" file attribute), which can be added in M3 with the first native module.
 **Recommendation:** (b), so that nothing reaches iCloud without the owner switching it on.
 **Status:** proposed; until decided, the M2c build follows the iOS default (a), and Settings says so.
+
+## D18. Compile the iPhone app on GitHub's macOS runners (taken 2026-12-14, within M2d)
+**Context:** the approved plan (MIGRATION-RN-EXPO.md, M2d) allows either Expo's EAS Build or GitHub Actions macOS to produce the unsigned `.ipa`. The repository is public, so GitHub's standard macOS runners cost nothing.
+**Choice:** GitHub Actions (`.github/workflows/ios.yml`): `expo prebuild` and `xcodebuild` with signing off, plus a Simulator run that starts the app and checks its screens and database. No Expo account, no build quota, no credentials stored anywhere; the owner signs on the PC with Sideloadly (docs/IPHONE-INSTALL.md).
+**Trade-off:** EAS would manage signing and over-the-air updates, but needs an Expo account and, for signed device builds, a paid Apple account. EAS remains possible later without changing the app.
+**Status:** taken as an implementation choice inside the approved M2d; reversible.

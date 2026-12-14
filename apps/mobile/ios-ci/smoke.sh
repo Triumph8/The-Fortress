@@ -3,6 +3,7 @@
 # they should (read from screenshots), and the database it made on first start has the full schema
 # with the FTS5 keyword index. Usage: ios-ci/smoke.sh (after build.sh simulator; run from apps/mobile).
 set -euo pipefail
+source "$(dirname "$0")/report.sh"
 id=app.thefortress.local
 app=$(ls -d out/*.app | head -1)
 # The newest iOS runtime's iPhone Pro (the owner has an iPhone 15 Pro), else any iPhone.
