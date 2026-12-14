@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import { DEFAULT_PERSONALITY_ID } from "@fortress/core";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { CommandScreen } from "../src/views/Command.tsx";
 import { mount } from "./harness.tsx";
@@ -61,5 +62,37 @@ describe("Command (iPhone)", () => {
     expect((await runtime.store.listConversations()).length).toBe(2); // not yet
     await press("Delete for good");
     await waitFor(async () => expect((await runtime.store.listConversations()).map((c) => c.title)).not.toContain("Cabin supplies"));
+  });
+
+  it("a conversation set to the library shows the passages a reply drew on, apart from the reply", async () => {
+    const { runtime, transport } = await mount(<CommandScreen />, {
+      seed: async (r) => {
+        const p = await r.saveProvider({ kind: "mock", display_name: "Test", endpoint: "", enabled: true, options: {} });
+        await r.store.setSetting("default_provider_id", p.id);
+        const [col] = await r.store.listCollections();
+        await r.knowledge.importFile(col!.id, { name: "caves.md", bytes: new TextEncoder().encode("# Ice caves\n\nIce caves keep a steady temperature all winter."), mediaType: "text/markdown" });
+        await r.personalities.create("agent", { ...(await r.personalities.load(DEFAULT_PERSONALITY_ID)).document, name: "Archivist" }, DEFAULT_PERSONALITY_ID);
+      },
+    });
+    await press("Conversation options");
+    expect(screen.getByRole("radio", { name: "Off" }).props.accessibilityState).toMatchObject({ selected: true }); // the library is off until chosen
+    await fireEvent.press(screen.getByRole("radio", { name: "All collections" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Archivist" }));
+    await press("Conversation options"); // fold them away
+    expect(screen.getByText("Options · Archivist · all collections")).toBeTruthy();
+
+    await type("How warm are the ice caves?");
+    await press("Send");
+    const sources = await screen.findByRole("button", { name: "Sources from your library · 1 passage" });
+    await fireEvent.press(sources);
+    expect(await screen.findByText(/^\[1\] Ice caves/)).toBeTruthy();
+    expect(screen.getByText(/Ice caves keep a steady temperature all winter\./)).toBeTruthy();
+    expect(screen.getByText(/The reply above is the AI's own words/)).toBeTruthy();
+
+    const [thread] = await runtime.store.listConversations();
+    const settings = await runtime.store.getConversationSettings(thread!.id);
+    expect(settings).toMatchObject({ knowledge_mode: "all" });
+    expect(settings.agent_id).not.toBeNull();
+    expect(transport).not.toHaveBeenCalled();
   });
 });

@@ -13,7 +13,7 @@ import { Crystal } from "../ui/Crystal.tsx";
 import { Muted, Notice, Sky } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
-const GLYPH: Record<string, string> = { index: "◇", settings: "⚙" };
+const GLYPH: Record<string, string> = { index: "◇", library: "▤", memory: "✦", personality: "◈", settings: "⚙" };
 
 export default function Layout() {
   const [runtime, setRuntime] = useState<Runtime | null>(null);
@@ -55,6 +55,9 @@ export default function Layout() {
             })}
           >
             <Tabs.Screen name="index" options={{ title: "Command" }} />
+            <Tabs.Screen name="library" options={{ title: "Library" }} />
+            <Tabs.Screen name="memory" options={{ title: "Memory" }} />
+            <Tabs.Screen name="personality" options={{ title: "Personality" }} />
             <Tabs.Screen name="settings" options={{ title: "Settings" }} />
           </Tabs>
         </Sky>

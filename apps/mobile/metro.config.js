@@ -8,7 +8,7 @@ const { getDefaultConfig } = require("expo/metro-config");
 const repo = path.resolve(__dirname, "../..");
 const config = getDefaultConfig(__dirname);
 
-const SHARED = ["core", "storage", "storage-native", "egress", "egress-native", "providers"];
+const SHARED = ["core", "storage", "storage-native", "egress", "egress-native", "providers", "ingest"];
 config.watchFolders = [...SHARED.map((p) => path.join(repo, "packages", p)), path.join(repo, "contracts")];
 config.resolver.nodeModulesPaths = [path.join(__dirname, "node_modules")];
 config.resolver.extraNodeModules = Object.fromEntries(SHARED.map((p) => [`@fortress/${p}`, path.join(repo, "packages", p)]));

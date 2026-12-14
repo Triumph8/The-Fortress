@@ -116,7 +116,75 @@ export function Notice({ children, tone = "amber" }: { children: ReactNode; tone
   );
 }
 
+/* A row of choices (one, or several when `value` is a list): the iPhone's stand-in for the web
+   app's select menus and checkboxes. */
+export function Choice<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { value: T; label: string }[]; value: T | T[]; onChange: (v: T) => void;
+}) {
+  const many = Array.isArray(value);
+  const on = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v);
+  return (
+    <View style={styles.field} accessibilityLabel={label}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <View style={styles.chips}>
+        {options.map((o) => (
+          <Pressable
+            key={o.value} accessibilityRole={many ? "checkbox" : "radio"} accessibilityLabel={o.label}
+            accessibilityState={many ? { checked: on(o.value) } : { selected: on(o.value) }}
+            onPress={() => onChange(o.value)} style={[styles.chip, on(o.value) && styles.chipOn]}
+          >
+            <Text style={[styles.chipText, on(o.value) && styles.chipTextOn]}>{o.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* A destructive action that asks first: its button, then the warning with Confirm and Cancel. */
+export function Confirm({ title, warning, confirm, onConfirm, label }: {
+  title: string; warning: string; confirm: string; onConfirm: () => unknown; label?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Button small tone="ghost" title={title} {...(label ? { label } : {})} onPress={() => setAsking(true)} />;
+  return (
+    <View style={styles.confirm} accessibilityLabel={`Confirm ${label ?? title.replace(/…$/, "")}`}>
+      <Text style={[styles.noticeText, { color: color.danger }]}>{warning}</Text>
+      <View style={styles.row}>
+        <Button small tone="danger" title={confirm} onPress={() => { setAsking(false); void onConfirm(); }} />
+        <Button small tone="ghost" title="Cancel" onPress={() => setAsking(false)} />
+      </View>
+    </View>
+  );
+}
+
+/* A labelled fact: the label small above, the value below. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue} selectable>{children}</Text>
+    </View>
+  );
+}
+
+/* Verbatim text from the user's documents, set apart from anything the AI wrote. */
+export function Passage({ children }: { children: ReactNode }) {
+  return <Text style={styles.passage} selectable>{children}</Text>;
+}
+
 export const styles = StyleSheet.create({
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { borderWidth: 1, borderColor: color.lineHi, borderRadius: 14, paddingVertical: 5, paddingHorizontal: 11, backgroundColor: "rgba(255,255,255,0.75)" },
+  chipOn: { backgroundColor: color.primaryBottom, borderColor: color.primaryEdge },
+  chipText: { ...font.small, color: color.ice },
+  chipTextOn: { color: "#ffffff", fontWeight: "600" },
+  confirm: { gap: 8, padding: 10, borderWidth: 1, borderColor: color.danger, borderRadius: 6, backgroundColor: "rgba(255,240,240,0.92)", marginVertical: 4 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  fact: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 6 },
+  factLabel: { ...font.small, fontSize: 11.5, color: color.muted },
+  factValue: { ...font.small, color: color.text },
+  passage: { ...font.small, color: color.text, borderLeftWidth: 3, borderLeftColor: color.lineHi, paddingLeft: 10, paddingVertical: 4, backgroundColor: "rgba(238,247,254,0.7)" },
   fill: { flex: 1 },
   flex: { flex: 1 },
   spires: { position: "absolute", left: 0, right: 0, bottom: 0, height: "46%", opacity: 0.9 },

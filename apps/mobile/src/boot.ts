@@ -4,17 +4,24 @@
    network). Nothing here reaches the network: providers are only contacted when the user
    has added one and switched on the matching network setting. */
 
-import { createUuidV7, isoFromMs } from "@fortress/core";
+import { createUuidV7, type Hasher, isoFromMs } from "@fortress/core";
 import { createNativeEgress, textDecoding } from "@fortress/egress-native";
 import { migrate, SqliteStore } from "@fortress/storage";
 import { openNativeDriver } from "@fortress/storage-native";
-import { getRandomValues } from "expo-crypto";
+import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
 import { openDatabaseAsync } from "expo-sqlite";
 import { readBuildInfo } from "./build-info.ts";
+import { nativeFiles } from "./device-files.ts";
 import { nativeFoundationModels } from "./foundation-models.ts";
 import { Runtime } from "./runtime.ts";
 
 export const DATABASE_NAME = "fortress.sqlite3";
+
+/* SHA-256 through the system's own implementation (CommonCrypto). */
+export const nativeHash: Hasher = async (data) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data.slice();
+  return Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+};
 
 export async function bootNative(): Promise<Runtime> {
   const clock = { nowMs: () => Date.now() };
@@ -29,6 +36,8 @@ export async function bootNative(): Promise<Runtime> {
     pause,
     build: () => readBuildInfo(driver, textDecoding(), foundationModels),
     foundationModels,
+    hash: nativeHash,
+    files: nativeFiles,
   });
   return runtime.init();
 }

@@ -1,14 +1,19 @@
 /* Wires the shared packages together for the iPhone: database, network gateway, providers,
-   personality, memory and the conversation service. The same pattern as apps/web/src/runtime.ts;
-   the library (knowledge), import and export arrive with the M4 screens. Tests build one over an
-   in-memory database and a scripted transport. */
+   personality, memory, the knowledge library and the conversation service, plus export and import
+   of the whole database. The same pattern as apps/web/src/runtime.ts. Tests build one over an
+   in-memory database, a scripted transport and scripted files. */
 
 import {
-  type AuditEvent, type CancelSignal, type Clock, ConversationService, DEFAULT_PERSONA, type Egress, type FortressStore, type IdGenerator, isoFromMs,
-  MemoryService, PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
+  APP_VERSION, type AuditEvent, buildBundle, type BundleData, type CancelSignal, type Clock, ConversationService, convertLegacyExport,
+  DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, type ImportCounts, isLegacyExport,
+  isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
+  PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
 } from "@fortress/core";
-import { buildProvider, type FoundationModelsBridge } from "@fortress/providers";
+import { createExtractor, decodeUtf8, type PdfReader } from "@fortress/ingest";
+import { buildProvider, embeddingAccess, type FoundationModelsBridge } from "@fortress/providers";
+import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
+import type { DeviceFiles } from "./device-files.ts";
 
 export interface ProviderView {
   config: ProviderConfig;
@@ -26,13 +31,23 @@ export interface RuntimeOptions {
   build?: () => Promise<BuildInfo>;
   /* Apple’s on-device model through the native module; null when this build or device has none. */
   foundationModels?: FoundationModelsBridge | null;
+  /* SHA-256 of imported files (the library's duplicate check). */
+  hash: Hasher;
+  /* PDF text; without one, PDFs are kept and marked for indexing later. */
+  pdf?: PdfReader;
+  /* The file picker and share sheet. */
+  files?: DeviceFiles | null;
 }
+
+const countsOf = (data: BundleData) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length]));
 
 export class Runtime {
   readonly conversations: ConversationService;
   readonly personalities: PersonalityService;
   readonly memories: MemoryService;
+  readonly knowledge: KnowledgeService;
   readonly egress: Egress;
+  readonly files: DeviceFiles | null;
   readonly build: (() => Promise<BuildInfo>) | null;
   readonly foundationModels: FoundationModelsBridge | null;
   private readonly listeners = new Set<() => void>();
@@ -51,8 +66,15 @@ export class Runtime {
     const foundationModels = this.foundationModels;
     this.personalities = new PersonalityService(store, clock, ids);
     this.memories = new MemoryService(store, clock, ids);
+    this.files = opts.files ?? null;
+    this.knowledge = new KnowledgeService({
+      repo: store, clock, ids, hash: opts.hash,
+      extract: createExtractor(opts.pdf ? { pdf: opts.pdf } : {}),
+      embeddings: () => this.embeddingAccess(),
+      audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
+    });
     this.conversations = new ConversationService({
-      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities,
+      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, foundationModels, ...(pause ? { pause } : {}) });
@@ -61,9 +83,10 @@ export class Runtime {
     });
   }
 
-  /* First-run data: the default personality. */
+  /* First-run data: the default personality and the initial library collections. */
   async init() {
     await this.personalities.ensureDefault();
+    await this.knowledge.ensureInitialCollections();
     return this;
   }
 
@@ -122,6 +145,78 @@ export class Runtime {
       }
     }
     return result ?? { ok: false, message: "The provider finished without a structured reply." };
+  }
+
+  /* The server chosen for the library's semantic index, if it can be used. */
+  async embeddingAccess(): Promise<EmbeddingAccess> {
+    const id = (await this.settings()).embedding_provider_id as string | null;
+    if (!id) return { available: false, reason: "No embedding model is configured." };
+    return embeddingAccess(await this.store.getProviderConfig(id), this.egress);
+  }
+
+  /* ------------------------------------------------ export and import (same as the web app) */
+
+  async exportBundle(): Promise<Uint8Array> {
+    const data = await this.store.exportData();
+    await this.audit("data", { action: "export", counts: countsOf(data) });
+    return zipBundle(buildBundle(data, APP_VERSION, this.now()));
+  }
+
+  /* One collection with its documents, originals, passages and notes. */
+  async exportCollection(collectionId: string): Promise<Uint8Array> {
+    const data = await this.store.exportData(collectionId);
+    await this.audit("data", { action: "export-collection", collection_id: collectionId, counts: countsOf(data) });
+    return zipBundle(buildBundle(data, APP_VERSION, this.now()));
+  }
+
+  async readBundle(bytes: Uint8Array): Promise<ParseResult> {
+    return parseBundle(unzipBundle(bytes), await this.store.knownIds());
+  }
+
+  /* A Fortress v0.1/v0.2 JSON export, converted and validated like a bundle; null when the bytes
+     are not such an export, so the caller can try them as a bundle. */
+  async readLegacyExport(bytes: Uint8Array): Promise<{ parsed: ParseResult; notes: LegacyNote[]; report: string[]; appVersion: string } | null> {
+    if (bytes[0] !== 0x7b && !(bytes[0] === 0xef && bytes[3] === 0x7b)) return null; // "{" (optionally after a BOM)
+    let value: unknown;
+    try {
+      // strict UTF-8 without TextDecoder: the iPhone's fallback decoder cannot refuse bad bytes
+      const text = decodeUtf8(bytes);
+      if (text === null) throw new Error("not UTF-8");
+      value = JSON.parse(text);
+    } catch {
+      throw new LegacyImportError("This file is not valid JSON, so it cannot be an export from the old Fortress app.");
+    }
+    if (!isLegacyExport(value)) throw new LegacyImportError("This JSON file is not an export from The Fortress v0.1 or v0.2.");
+    const now = this.now();
+    const conv = convertLegacyExport(value, { now });
+    const parsed = parseBundle(buildBundle(conv.data, APP_VERSION, now), await this.store.knownIds());
+    return { parsed, notes: conv.notes, report: conv.report, appVersion: conv.appVersion };
+  }
+
+  /* Imports the converted rows, then the old knowledge notes through the normal library pipeline. */
+  async importLegacy(data: BundleData, notes: LegacyNote[], appVersion: string, strategy: MergeStrategy) {
+    const counts: ImportCounts = await this.importBundle(data, strategy);
+    const outcomes = [];
+    if (notes.length) {
+      const name = `Imported from v${appVersion}`;
+      const col = (await this.store.findCollectionByName(name)) ?? (await this.knowledge.createCollection(name, "Knowledge notes from the old Fortress app."));
+      const enc = new TextEncoder();
+      for (const n of notes) outcomes.push(await this.knowledge.importFile(col.id, { name: n.name, bytes: enc.encode(n.text), mediaType: "text/markdown" }, { origin: n.origin }));
+    }
+    return { counts, notes: outcomes };
+  }
+
+  async importBundle(data: BundleData, strategy: MergeStrategy) {
+    const counts = await this.store.importData(data, strategy);
+    await this.audit("data", { action: "import", strategy, counts });
+    await this.init(); // a bundle may not contain a core personality
+    return counts;
+  }
+
+  async wipe() {
+    await this.store.wipe();
+    await this.audit("data", { action: "wipe" });
+    await this.init();
   }
 
   async saveProvider(p: Omit<ProviderConfig, "created_at" | "updated_at" | "id"> & { id?: string }) {

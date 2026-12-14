@@ -1,15 +1,22 @@
 /* Command: talk with the Fortress. Threads, streaming replies, Stop (the partial reply is kept and
-   marked), and the same notices as the web app when no provider can answer. Replies are shown as
-   plain text here; formatted (Markdown) replies come with the M4 screens. */
-import { type ChatEvent, type Conversation, type Message } from "@fortress/core";
+   marked), per-conversation options (agent, library, project), the library passages each reply
+   drew on, and the same notices as the web app when no provider can answer. */
+import {
+  type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type RetrievalEvent,
+} from "@fortress/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText, useApp } from "../context.ts";
 import { Crystal } from "../ui/Crystal.tsx";
-import { Button, Muted, Notice, Panel, styles as kit } from "../ui/kit.tsx";
+import { Markdown } from "../ui/Markdown.tsx";
+import { Button, Choice, Field, Muted, Notice, Panel, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
+import { type SourceList, Sources } from "./Sources.tsx";
 
 type Meta = Extract<ChatEvent, { type: "meta" }>;
+type Options = Omit<ConversationSettings, "conversation_id">;
+const fromEvent = (e: RetrievalEvent): SourceList => ({ refs: e.results, included: null, semanticNote: e.mode === "keyword" ? "Found by keyword search." : null });
 
 const STATUS_LABEL: Partial<Record<Message["status"], string>> = { partial: "Stopped early", error: "Failed" };
 
@@ -24,6 +31,12 @@ export function CommandScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [options, setOptions] = useState<Options>({ ...DEFAULT_CONVERSATION_SETTINGS });
+  const [agents, setAgents] = useState<Personality[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
+  const [liveSources, setLiveSources] = useState<SourceList | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const active = threads.find((t) => t.id === activeId) ?? null;
@@ -38,10 +51,31 @@ export function CommandScreen() {
     void loadThreads().then((list) => setActiveId((id) => (id && list.some((t) => t.id === id) ? id : (list[0]?.id ?? null))));
   }, [loadThreads, version]);
 
+  const loadSources = useCallback(async (id: string) => {
+    const events = await runtime.store.listRetrievalEvents({ conversationId: id, limit: 1000 });
+    setSources(new Map(events.filter((e) => e.message_id).map((e) => [e.message_id!, fromEvent(e)])));
+  }, [runtime]);
+
   useEffect(() => {
-    if (!activeId) return setMessages([]);
+    if (!activeId) {
+      setSources(new Map());
+      return setMessages([]);
+    }
     void runtime.store.listMessages(activeId).then(setMessages);
-  }, [runtime, activeId]);
+    void runtime.store.getConversationSettings(activeId).then(({ conversation_id: _, ...o }) => setOptions(o));
+    void loadSources(activeId);
+  }, [runtime, activeId, loadSources]);
+
+  useEffect(() => {
+    void runtime.store.listPersonalities().then((ps) => setAgents(ps.filter((p) => p.kind === "agent")));
+    void runtime.store.listCollections().then(setCollections);
+  }, [runtime, version]);
+
+  const saveOptions = async (patch: Partial<Options>) => {
+    const next = { ...options, ...patch };
+    setOptions(next);
+    if (activeId) await runtime.store.putConversationSettings({ conversation_id: activeId, ...next });
+  };
 
   /* Switching threads clears what belonged to the last one. (Not done when a first message creates
      a thread, or its notice would be wiped as it arrives.) */
@@ -56,6 +90,7 @@ export function CommandScreen() {
     abortRef.current?.abort();
     const c = await svc.create();
     await loadThreads();
+    setOptions({ ...DEFAULT_CONVERSATION_SETTINGS });
     open(c.id);
   };
 
@@ -67,6 +102,7 @@ export function CommandScreen() {
     try {
       if (!id) {
         id = (await svc.create()).id;
+        await runtime.store.putConversationSettings({ conversation_id: id, ...options });
         setActiveId(id);
       }
       const controller = new AbortController();
@@ -79,14 +115,24 @@ export function CommandScreen() {
           void loadThreads();
         } else if (ev.type === "meta") setStreaming((s) => (s ? { ...s, meta: ev } : s));
         else if (ev.type === "delta") setStreaming((s) => (s ? { ...s, text: s.text + ev.text } : s));
-        else if (ev.type === "notice") setNotice(ev.message);
+        else if (ev.type === "sources") {
+          setLiveSources({
+            refs: ev.hits.map((h) => ({ chunk_id: h.chunk.id, document_id: h.document.id, rank: h.rank, score: h.score, sources: h.sources, citation: h.citation })),
+            included: ev.included,
+            semanticNote: ev.semantic.available ? null : `Semantic search unavailable: ${ev.semantic.reason}`,
+          });
+        } else if (ev.type === "notice") setNotice(ev.message);
       }
     } catch (err) {
       setNotice(errorText(err));
     } finally {
       abortRef.current = null;
       setStreaming(null);
-      if (id) setMessages(await runtime.store.listMessages(id));
+      if (id) {
+        setMessages(await runtime.store.listMessages(id));
+        await loadSources(id);
+      }
+      setLiveSources(null);
       await loadThreads();
     }
   };
@@ -106,6 +152,27 @@ export function CommandScreen() {
         <Text style={s.title} numberOfLines={1} accessibilityRole="header">{active?.title ?? "New conversation"}</Text>
         <Button small title="New" label="New conversation" onPress={() => void newConversation()} />
       </View>
+      <View style={s.optionsBar}>
+        <Button small tone="ghost" title={optionsOpen ? "Hide options" : `Options · ${summary(options, agents)}`} label="Conversation options"
+          onPress={() => setOptionsOpen((o) => !o)} disabled={!!streaming} />
+      </View>
+      {optionsOpen && !streaming && (
+        <ScrollView style={s.options} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+          <Choice label="Agent" value={options.agent_id ?? ""} onChange={(v) => void saveOptions({ agent_id: v || null })}
+            options={[{ value: "", label: "Core personality" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
+          <Choice label="Library" value={options.knowledge_mode} onChange={(v) => void saveOptions({ knowledge_mode: v })}
+            options={[{ value: "off", label: "Off" }, { value: "all", label: "All collections" }, { value: "collections", label: "Chosen collections" }]} />
+          {options.knowledge_mode === "collections" && (
+            <>
+              <Choice label="Collections to search" value={options.collection_ids} options={collections.map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(id) => void saveOptions({ collection_ids: options.collection_ids.includes(id) ? options.collection_ids.filter((x) => x !== id) : [...options.collection_ids, id] })} />
+              {options.collection_ids.length === 0 && <Muted small>Choose at least one, or nothing is searched.</Muted>}
+            </>
+          )}
+          <Field label="Project" placeholder="none" value={options.project} maxLength={200} onChangeText={(project) => setOptions({ ...options, project })}
+            onEndEditing={() => void saveOptions({ project: options.project.trim() })} />
+        </ScrollView>
+      )}
 
       {listOpen ? (
         <ScrollView style={kit.fill} contentContainerStyle={s.pad}>
@@ -137,8 +204,20 @@ export function CommandScreen() {
               <Muted>Ask anything. Replies come from the AI provider you choose in Settings; nothing leaves this iPhone unless you switch a network on.</Muted>
             </View>
           )}
-          {messages.map((m) => <Bubble key={m.id} who={m.role} text={m.content} model={m.model_id} status={STATUS_LABEL[m.status]} />)}
+          {messages.map((m, i) => {
+            const prev = messages[i - 1];
+            const src = m.role === "assistant" && prev?.role === "user" ? sources.get(prev.id) : undefined;
+            const unanswered = m.role === "user" && messages[i + 1]?.role !== "assistant" && !streaming ? sources.get(m.id) : undefined;
+            const list = src ?? unanswered;
+            return (
+              <View key={m.id} style={s.turn}>
+                <Bubble who={m.role} text={m.content} model={m.model_id} status={STATUS_LABEL[m.status]} />
+                {list && <Sources list={list} />}
+              </View>
+            );
+          })}
           {streaming && <Bubble who="assistant" text={streaming.text || "…"} model={streaming.meta?.model ?? null} live />}
+          {streaming && liveSources && <Sources list={liveSources} />}
           {notice && <Notice>{notice}</Notice>}
         </ScrollView>
       )}
@@ -158,12 +237,19 @@ export function CommandScreen() {
   );
 }
 
+/* "Core · library off" etc., so the options in force are visible while they are folded away. */
+function summary(o: Options, agents: Personality[]) {
+  const agent = o.agent_id ? (agents.find((a) => a.id === o.agent_id)?.name ?? "agent") : "Core";
+  const library = o.knowledge_mode === "off" ? "library off" : o.knowledge_mode === "all" ? "all collections" : `${o.collection_ids.length} collection${o.collection_ids.length === 1 ? "" : "s"}`;
+  return [agent, library, o.project ? `project ${o.project}` : ""].filter(Boolean).join(" · ");
+}
+
 function Bubble({ who, text, model, status, live }: { who: Message["role"]; text: string; model: string | null; status?: string | undefined; live?: boolean }) {
   const mine = who === "user";
   return (
     <View style={[s.msg, mine ? s.mine : s.theirs]} accessibilityLabel={mine ? "You" : "Fortress"}>
       <Text style={[s.who, mine && { textAlign: "right" }]}>{mine ? "You" : "Fortress"}{live ? " · replying" : ""}</Text>
-      <Text style={s.text} selectable>{text}</Text>
+      {mine ? <Text style={s.text} selectable>{text}</Text> : <Markdown text={text} />}
       {!mine && (model || status) ? <Text style={s.meta}>{[model, status].filter(Boolean).join(" · ")}</Text> : null}
     </View>
   );
@@ -174,6 +260,9 @@ const s = StyleSheet.create({
   title: { flex: 1, ...font.body, color: color.ice, fontWeight: "600", textAlign: "center" },
   pad: { padding: 12, gap: 10 },
   row: { flexDirection: "row", gap: 8 },
+  turn: { gap: 6 },
+  optionsBar: { paddingHorizontal: 8, backgroundColor: "rgba(255,255,255,0.7)", borderBottomWidth: 1, borderBottomColor: color.line },
+  options: { maxHeight: 320, backgroundColor: "rgba(255,255,255,0.88)", borderBottomWidth: 1, borderBottomColor: color.line },
   empty: { alignItems: "center", gap: 12, paddingVertical: 40, paddingHorizontal: 20 },
   msg: { maxWidth: "88%", borderWidth: 1, borderRadius: 10, padding: 10 },
   mine: { alignSelf: "flex-end", backgroundColor: "rgba(214,236,252,0.95)", borderColor: color.lineHi },

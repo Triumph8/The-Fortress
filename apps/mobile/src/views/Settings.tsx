@@ -1,14 +1,18 @@
 /* Settings: network switches, AI providers (Apple's on-device model, test provider, LM Studio or
    another OpenAI-compatible server on your network), where data is kept, the audit log and what
-   this build runs on. Same rules and wording as the
-   web app; export, import and erase arrive with the M4 screens. */
-import { APP_VERSION, type AuditEvent, classifyEndpoint, NETWORK_SETTINGS, type ResponseSchema, type Settings } from "@fortress/core";
+   this build runs on. Same rules and wording as the web app, including export, import and erase
+   of all data through the iPhone's share sheet and file picker. */
+import {
+  APP_VERSION, type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, LegacyImportError, type LegacyNote, type MergeStrategy,
+  NETWORK_SETTINGS, type ResponseSchema, type Settings,
+} from "@fortress/core";
+import { BundleReadError } from "@fortress/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import type { BuildInfo } from "../build-info.ts";
-import { errorText, useApp } from "../context.ts";
+import { errorText, fileStamp, useApp } from "../context.ts";
 import type { ProviderView } from "../runtime.ts";
-import { Button, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
+import { Button, Choice, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
 const LOCALITY_LABEL: Record<string, string> = { "on-device": "On this iPhone", "local-network": "Local network", internet: "Internet" };
@@ -248,8 +252,77 @@ function AddServer({ onDone }: { onDone: () => void }) {
   );
 }
 
+type Pending = { name: string; data: BundleData; legacy?: { notes: LegacyNote[]; report: string[]; appVersion: string } };
+
 function Data() {
-  const { runtime } = useApp();
+  const { runtime, changed } = useApp();
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [strategy, setStrategy] = useState<MergeStrategy>("skip");
+  const [result, setResult] = useState<ImportCounts | null>(null);
+  const [wiping, setWiping] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+
+  const exportNow = async () => {
+    setMessage(null);
+    try {
+      if (!runtime.files) throw new Error("Sharing is not available in this build.");
+      await runtime.files.share(await runtime.exportBundle(), `fortress-${fileStamp()}.fortress`, "application/zip");
+      setMessage("Export created.");
+      changed();
+    } catch (e) {
+      setMessage(`Export failed: ${errorText(e)}`);
+    }
+  };
+
+  const choose = async () => {
+    setResult(null);
+    setPending(null);
+    setMessage(null);
+    try {
+      if (!runtime.files) throw new Error("Choosing files is not available in this build.");
+      const file = (await runtime.files.pick({ multiple: false }))?.[0];
+      if (!file) return;
+      const legacy = await runtime.readLegacyExport(file.bytes);
+      const parsed = legacy ? legacy.parsed : await runtime.readBundle(file.bytes);
+      if (!parsed.ok) {
+        const where = parsed.error.line ? ` (${parsed.error.file}, line ${parsed.error.line})` : ` (${parsed.error.file})`;
+        return setMessage(`This file cannot be imported: ${parsed.error.message}${where}. Nothing was changed.`);
+      }
+      setPending({ name: file.name, data: parsed.data, ...(legacy ? { legacy: { notes: legacy.notes, report: legacy.report, appVersion: legacy.appVersion } } : {}) });
+    } catch (e) {
+      setMessage(e instanceof BundleReadError || e instanceof LegacyImportError ? e.message : `Could not read the file: ${errorText(e)}`);
+    }
+  };
+
+  const importNow = async () => {
+    if (!pending) return;
+    try {
+      if (pending.legacy) {
+        const r = await runtime.importLegacy(pending.data, pending.legacy.notes, pending.legacy.appVersion, strategy);
+        setResult(r.counts);
+        const indexed = r.notes.filter((o) => o.kind === "imported").length;
+        if (r.notes.length) setMessage(`${indexed} of ${r.notes.length} old knowledge note${r.notes.length === 1 ? "" : "s"} added to the library${indexed < r.notes.length ? " (the rest were duplicates or could not be read; see Library)" : ""}.`);
+      } else {
+        setResult(await runtime.importBundle(pending.data, strategy));
+      }
+      setPending(null);
+      changed();
+    } catch (e) {
+      setMessage(`Import failed and nothing was changed: ${errorText(e)}`);
+    }
+  };
+
+  const wipeNow = async () => {
+    await runtime.wipe();
+    setWiping(false);
+    setWipeText("");
+    setResult(null);
+    setPending(null);
+    setMessage("All data was deleted.");
+    changed();
+  };
+
   return (
     <Panel label="Your data">
       <SectionLabel>Your data</SectionLabel>
@@ -259,9 +332,65 @@ function Data() {
           : "Kept in memory only: it is lost when the app closes."}
         {runtime.storage.note ? ` ${runtime.storage.note}` : ""}
       </Muted>
-      <Muted small>Export, import and erase come to the iPhone app with the library screens (M4).</Muted>
+      <Muted small>
+        Export makes a .fortress file you can keep, inspect (it is a zip of JSON lines plus your original documents) or import later, here or in
+        the web app; the share sheet lets you save it to Files or send it where you choose. Exports never contain the audit log, and provider
+        settings are always imported switched off. An export from the old Fortress app (v0.1 or v0.2, a .json file) can be imported here too.
+      </Muted>
+      <View style={[kit.row, s.top]}>
+        <Button small title="Export everything" onPress={() => void exportNow()} />
+        <Button small title="Import a file…" onPress={() => void choose()} />
+        <Button small tone="ghost" title="Delete all data…" onPress={() => setWiping(true)} />
+      </View>
+      {message ? <Notice>{message}</Notice> : null}
+      {pending && (
+        <View style={s.box} accessibilityLabel="Import preview">
+          <Text style={s.body}>
+            {`${pending.name}${pending.legacy ? ` is an export from The Fortress v${pending.legacy.appVersion}. It converts to` : " contains"} ${bundleSummary(pending.data)}${pending.legacy?.notes.length ? `, plus ${pending.legacy.notes.length} knowledge note${pending.legacy.notes.length === 1 ? "" : "s"} for the library` : ""}.`}
+          </Text>
+          {pending.legacy?.report.map((r) => <Muted key={r} small>{`• ${r}`}</Muted>)}
+          <Choice label="When an item already exists" value={strategy} onChange={setStrategy}
+            options={[{ value: "skip", label: "Keep mine (skip it)" }, { value: "replace", label: "Replace mine with the file's" }]} />
+          <View style={kit.row}>
+            <Button small tone="primary" title="Import" onPress={() => void importNow()} />
+            <Button small tone="ghost" title="Cancel" label="Cancel import" onPress={() => setPending(null)} />
+          </View>
+        </View>
+      )}
+      {result && (
+        <Text style={s.body} accessibilityLabel="Import result">
+          {`Imported: ${Object.entries(result).filter(([, c]) => c.inserted + c.replaced + c.skipped > 0).map(([t, c]) => `${t.replace(/_/g, " ")} ${c.inserted} new, ${c.replaced} replaced, ${c.skipped} skipped`).join("; ") || "nothing"}.`}
+        </Text>
+      )}
+      {wiping && (
+        <View style={kit.confirm} accessibilityLabel="Confirm delete all">
+          <Text style={[kit.noticeText, { color: color.danger }]}>
+            This permanently deletes every conversation, memory, library document, personality, provider, setting and audit entry on this iPhone.
+            Export first if you want a copy. Type delete to confirm.
+          </Text>
+          <TextInput accessibilityLabel="Type delete to confirm" value={wipeText} onChangeText={setWipeText} style={kit.input} autoCapitalize="none" autoCorrect={false} />
+          <View style={kit.row}>
+            <Button small tone="danger" title="Delete everything" disabled={wipeText.trim().toLowerCase() !== "delete"} onPress={() => void wipeNow()} />
+            <Button small tone="ghost" title="Cancel" label="Cancel delete all" onPress={() => { setWiping(false); setWipeText(""); }} />
+          </View>
+        </View>
+      )}
     </Panel>
   );
+}
+
+const LABELS: Record<string, [string, string]> = {
+  conversations: ["conversation", "conversations"], messages: ["message", "messages"], memories: ["memory", "memories"],
+  provider_configs: ["provider", "providers"], settings: ["setting", "settings"], personalities: ["personality", "personalities"],
+  personality_versions: ["personality version", "personality versions"], collections: ["collection", "collections"],
+  documents: ["document", "documents"], chunks: ["passage", "passages"], source_notes: ["source note", "source notes"],
+  retrieval_events: ["retrieval record", "retrieval records"], conversation_settings: ["conversation setting", "conversation settings"],
+};
+function bundleSummary(data: BundleData) {
+  const parts = Object.entries(LABELS).map(([k, [one, many]]) => [(data[k as keyof BundleData] as unknown[]).length, one, many] as const).filter(([n]) => n > 0);
+  const originals = Object.keys(data.originals).length;
+  if (originals) parts.push([originals, "original file", "original files"]);
+  return parts.length ? parts.map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(", ") : "no data";
 }
 
 const describe = (e: AuditEvent) => {
@@ -346,6 +475,8 @@ const s = StyleSheet.create({
   model: { ...font.small, color: color.text, fontFamily: "Menlo" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   top: { marginTop: 10 },
+  box: { gap: 6, paddingTop: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: color.line },
+  body: { ...font.small, color: color.text, marginTop: 6 },
   form: { marginTop: 12, gap: 6 },
   audit: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 6 },
   when: { ...font.small, fontSize: 11.5, color: color.muted },

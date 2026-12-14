@@ -2,21 +2,44 @@
    SQLite through the expo-sqlite stand-in, the shared store and schema, and the shared network
    gateway with a scripted transport, so tests can prove what does and does not leave the phone.
    `gate` holds the test provider mid-reply so Stop can be pressed. */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { jest } from "@jest/globals";
-import { createUuidV7, type Settings } from "@fortress/core";
+import { createUuidV7, type IncomingFile, type Settings } from "@fortress/core";
 import { createEgress, type Transport } from "@fortress/egress";
 import { migrate, SqliteStore } from "@fortress/storage";
 import type { FoundationModelsBridge } from "@fortress/providers";
 import { openNativeDriver } from "@fortress/storage-native";
 import { render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import type { DeviceFiles } from "../src/device-files.ts";
 import { openNodeExpoSqlite } from "../../../packages/storage-native/test/node-expo-sqlite.ts";
 import { readBuildInfo } from "../src/build-info.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Shell } from "../src/Shell.tsx";
 
-export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge } = {}) {
+/* The file picker and share sheet, scripted: `next` is what the user picks next (null = cancel);
+   everything shared is kept in `shared`. */
+export function scriptedFiles() {
+  const files = {
+    next: null as IncomingFile[] | null,
+    shared: [] as { bytes: Uint8Array; name: string; mediaType: string }[],
+    picks: [] as { multiple: boolean; types?: string[] }[],
+    async pick(o: { multiple: boolean; types?: string[] }) {
+      files.picks.push(o);
+      const n = files.next;
+      files.next = null;
+      return n;
+    },
+    async share(bytes: Uint8Array, name: string, mediaType: string) {
+      files.shared.push({ bytes, name, mediaType });
+    },
+  };
+  return files satisfies DeviceFiles;
+}
+
+export const nodeHash = async (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown> } = {}) {
   const driver = await openNativeDriver(openNodeExpoSqlite());
   let t = Date.parse("2026-12-13T10:00:00.000Z");
   const clock = { nowMs: () => (t += 1) };
@@ -37,9 +60,12 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
     pause,
     build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null),
     foundationModels: opts.foundationModels ?? null,
+    hash: nodeHash,
+    files: opts.files ?? scriptedFiles(),
   }).init();
+  await opts.seed?.(runtime); // data that exists before the screen opens
   const view = await render(<Shell runtime={runtime}>{screen}</Shell>);
-  return { ...view, runtime, store, transport, gate };
+  return { ...view, runtime, store, transport, gate, files: runtime.files as ReturnType<typeof scriptedFiles> };
 }
 
 /* A JSON reply as the transport returns it. */

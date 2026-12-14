@@ -37,7 +37,16 @@ read_screen() { # name, then text that must appear
 }
 sleep 25
 running || fail "the app is not running 25 s after launch (crashed?)"
-read_screen command "Command" "Settings"
+read_screen command "Command" "Library" "Settings"
+xcrun simctl openurl "$udid" "fortress://library"
+sleep 8
+read_screen library "Search the library" "Collections"
+xcrun simctl openurl "$udid" "fortress://memory"
+sleep 6
+read_screen memory "About memory" "Add a memory"
+xcrun simctl openurl "$udid" "fortress://personality"
+sleep 6
+read_screen personality "Active personality" "Personalities"
 xcrun simctl openurl "$udid" "fortress://settings"
 sleep 8
 read_screen settings "Network" "Local network"
@@ -56,9 +65,11 @@ db=$(find "$data" -name "fortress.sqlite3" | head -1)
 migrations=$(sqlite3 "$db" "SELECT group_concat(version) FROM schema_migrations")
 fts=$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE name = 'chunks_fts' AND sql LIKE '%fts5%'")
 personas=$(sqlite3 "$db" "SELECT count(*) FROM personalities")
+collections=$(sqlite3 "$db" "SELECT count(*) FROM collections")
 fk=$(sqlite3 "$db" "PRAGMA foreign_key_check" | wc -l | tr -d ' ')
-echo "migrations=$migrations fts=$fts personalities=$personas fk_violations=$fk"
+echo "migrations=$migrations fts=$fts personalities=$personas collections=$collections fk_violations=$fk"
 [ "$fts" = 1 ] || fail "no FTS5 keyword index in the database"
 [ "$personas" -ge 1 ] || fail "the default personality was not created"
+[ "$collections" -ge 10 ] || fail "the library's initial collections were not created"
 [ "$fk" = 0 ] || fail "foreign key violations"
-echo "::notice title=Smoke test::Started on $name, stayed running, its screens read correctly (Apple model: $apple); its database has migrations $migrations, the FTS5 index and the default personality"
+echo "::notice title=Smoke test::Started on $name, stayed running, its screens read correctly (Apple model: $apple); its database has migrations $migrations, the FTS5 index, the default personality and $collections library collections"
