@@ -2,6 +2,11 @@
 node_modules/
 .expo/
 dist-ios/
-ios/
-android/
+# The Xcode and Android projects that `expo prebuild` generates (only at the app's root: the native
+# modules in modules/*/ios are source).
+/ios/
+/android/
 *.tsbuildinfo
+# Swift package builds of the native modules (swift test)
+modules/*/ios/.build/
+modules/*/ios/.swiftpm/
