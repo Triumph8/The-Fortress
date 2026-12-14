@@ -29,8 +29,18 @@ file ─▶ detect format ─▶ extract (text blocks + metadata + problems + co
 | `html` | `.html`, `.htm`, `.xhtml`, or text starting `<html` / `<!doctype html` | tags removed, scripts/styles dropped; `<title>`, author meta |
 | `docx` | zip with `word/document.xml` | paragraphs; Heading/Title styles; `docProps/core.xml` title, creator, modified |
 | `epub` | zip with `mimetype` = `application/epub+zip` | spine order; OPF title, creator; chapter headings |
-| `pdf` | `%PDF-` | text per page with page numbers; title/author from document info |
-| `image` | PNG, JPEG, GIF, WebP, TIFF, HEIC signatures | needs OCR |
+| `pdf` | `%PDF-` | text per page with page numbers; title/author from document info; pages with no text layer through OCR when the platform has it |
+| `image` | PNG, JPEG, GIF, WebP, TIFF, HEIC signatures | OCR when the platform has it (each TIFF frame is a page); otherwise needs OCR |
+
+**Text recognition (OCR)** is optional (`ExtractorOptions.ocr`, an `OcrReader`; the iPhone has
+it through Vision, the browser does not). Recognised text is never passed off as the document's
+own text layer:
+* an image read by OCR gets a `warning` naming OCR and its mean confidence, and its extraction
+  confidence is 0.9 × the OCR confidence;
+* a PDF asks OCR only for the pages with no text layer; the pages it read get one `warning`
+  listing them with their mean confidence; pages where it found nothing stay an `error`. The
+  confidence is (0.85 × text-layer pages + 0.9 × Σ OCR confidence) ÷ pages;
+* if OCR fails, the file is kept as `needs_ocr` with the failure as an `error`.
 
 | Status | Meaning |
 |---|---|
@@ -94,7 +104,12 @@ Input blocks: `{text, page: int|null, heading: string}`.
   their them then there they this to up was we what when where which who why will with
   would you your about
 * **Semantic (only with an embedding provider):** cosine similarity of the query vector
-  against chunk vectors stored for the same `model_key`. Without a provider the response says
+  against chunk vectors stored for the same `model_key`. Providers: an OpenAI-compatible
+  `/v1/embeddings` server on the device or local network (`model_key` from the server and
+  model), or on the iPhone the system's built-in sentence embedding (setting
+  `embedding_provider_id` = `on-device:<language>`, `model_key` =
+  `apple-nl-sentence:<language>:r<revision>:d<dimension>`, so a new system revision gets a new
+  index). A zero vector (text the embedding cannot place) matches nothing. Without a provider the response says
   `semantic: {available: false, reason}` and keyword results are still returned.
 * **Hybrid:** reciprocal-rank fusion, `score(id) = Σ 1/(60 + rank)` over the lists the id
   appears in (rank from 1). Sort by score descending, then best rank, then id.

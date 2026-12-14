@@ -41,9 +41,10 @@ packages/egress-native  Expo's fetch wired into egress: the iPhone app's only ne
 packages/providers      test provider, OpenAI-compatible provider and embeddings (shared with the iPhone app)
 packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EPUB; PDF via an injected reader)
 apps/web          React UI (Command, Library, Memory, Personality, Settings)
-apps/mobile       the iPhone app: Expo + React Native (Command, Settings so far). Its own install, not a root workspace
+apps/mobile       the iPhone app: Expo + React Native (Command, Library, Memory, Personality, Settings). Its own install, not a root workspace
 apps/mobile/ios-ci  macOS-only scripts for .github/workflows/ios.yml: compile, check, Simulator smoke test, Swift tests
-apps/mobile/modules  the app's native Expo modules (Swift). fortress-foundation-models: Apple's on-device model (M3)
+apps/mobile/modules  the app's native Expo modules (Swift). fortress-foundation-models: Apple's on-device model (M3);
+                  fortress-documents: PDF text (PDFKit) and OCR (Vision); fortress-embeddings: sentence embeddings (NaturalLanguage) (M4)
 samples/          the small demonstration library (rebuilt by scripts/make-samples.ts)
 legacy/python-prototype frozen v0.2.0 app (reference only; do not develop)
 docs/             architecture, decisions, platform limitations

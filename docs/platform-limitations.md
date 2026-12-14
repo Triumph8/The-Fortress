@@ -1,6 +1,6 @@
 # Platform limitations
 
-What each platform can and cannot do, as known on 2026-12-13. Facts about Apple
+What each platform can and cannot do, as known on 2026-12-14. Facts about Apple
 platforms must be re-checked when Phase 6 starts.
 
 ## Browser prototype (`apps/web`)
@@ -46,6 +46,27 @@ platforms must be re-checked when Phase 6 starts.
   supported language. The context window is small (4,096 tokens documented; iOS 26.4+
   reports the actual size). On older iOS versions the app still runs and says the model
   needs iOS 26. Tool calling is not connected yet (M5).
+* **Library on the iPhone (M4):** PDFs are read with PDFKit (text per page, title, author,
+  date); password-protected PDFs are refused, not guessed at. Images (PNG, JPEG, HEIC, TIFF
+  frames, GIF, WebP) and PDF pages with no text layer are read by Vision's text recognition on
+  the phone. Recognised text can be wrong: each such document says so, with Vision's confidence.
+  Scanned pages are recognised one by one while the import runs (roughly a second per page on
+  recent iPhones, as an estimate; not yet measured on the device), and an import cannot be
+  cancelled part-way. Handwriting and complex layouts (columns, tables) are read less reliably.
+  The browser app has no OCR: it keeps images and scans for later.
+* **Semantic search on the iPhone (M4):** uses the sentence embedding iOS already has for each
+  language (NaturalLanguage `NLEmbedding`); a language iOS has none for is not offered, and the
+  app never downloads one. One language is chosen for the whole index; passages in other
+  languages are still found by keywords. A new iOS version may change the embedding, after which
+  the index is rebuilt (the old vectors are not mixed with the new). Apple's contextual
+  embedding (`NLContextualEmbedding`), which needs an asset download, is not used.
+* **Files in and out:** import uses the iOS file picker (Files, and iCloud Drive if you use it);
+  export uses the share sheet (save to Files, AirDrop, …). Both are your own actions in iOS; the
+  app itself reaches no server. Links in replies are shown with their address but not opened by
+  the app; copy them if you want to visit them.
+* **iPhone backups:** the app's database is in its private storage, which iOS backups (iCloud or
+  a computer) include unless you exclude the app in the backup settings. Whether the app should
+  exclude itself is decision D17, awaiting the owner.
 * **MLX Swift / llama.cpp**: limited by memory (a 3B 4-bit model needs about 2 GB),
   heat and app size. Models are downloaded only by explicit user action. Whether the
   increased-memory entitlement is available to sideloaded apps must be confirmed.

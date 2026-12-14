@@ -147,7 +147,7 @@ The "genuine native app, not a WebView" requirement is met: React Native renders
 | `expo-router` | navigation (replaces the hash router) |
 | `expo-dev-client` | development builds with custom native modules |
 | `expo-sqlite` | SQLite with FTS5 → `storage-native` |
-| `expo-file-system`, `expo-document-picker`, `expo-sharing` | originals, import, export |
+| `expo-file-system`, `expo-document-picker`, `expo-sharing` | originals, import, export (M4: `expo-file-system`'s own picker was enough, so `expo-document-picker` was not added; originals stay in SQLite as in the web app) |
 | `expo-crypto` | random bytes for UUIDv7 |
 | `react-native-svg` | the crystal and faceted panels |
 | `expo-local-authentication`, `expo-secure-store` | later: app lock, secrets |
@@ -180,9 +180,16 @@ behaviour only on an eligible iPhone (cannot be tested on Windows or in a simula
 **`fortress-documents`**: `PDFKit` (text per page with page numbers), `Vision`
 `VNRecognizeTextRequest` (OCR for scanned PDFs and images, with confidence). Returns the same
 `ExtractionResult` shape that `packages/ingest` defines (this branch).
+*As built (M4):* the module implements ingest's `PdfReader` and a new optional `OcrReader`, so
+ingest still builds the extraction for every platform and the web app is unchanged.
 
 **`fortress-embeddings`**: `NaturalLanguage` `NLContextualEmbedding` *(verify availability per language)*
 → implements the `EmbeddingProvider` interface defined in this branch.
+*As built (M4), a change for the owner's approval:* the module uses `NLEmbedding.sentenceEmbedding`
+instead. That is the sentence embedding iOS already has for each language, so nothing is
+downloaded. `NLContextualEmbedding` needs its assets downloaded from Apple first
+(`requestAssets`), which would have to be an explicit user action through the Internet switch. It
+can be added later as an opt-in if the built-in embedding proves too weak.
 
 **`fortress-mlx`** (later): MLX Swift LM; model download is an explicit user action with size
 warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 GB).
@@ -260,6 +267,7 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 | T9 | An MCP tool marked destructive always asks, and the approval is audited |
 | T10 | The architecture lint covers the new packages (network APIs only in egress packages) |
 | T11 | Provisioning expiry is documented and the refresh procedure works |
+| T12 | Offline on the iPhone: import a PDF, a Word file and a photo of a page (OCR, marked with its confidence); search them; semantic search with the built-in embedding; an export saved through the share sheet imports again after a preview (added at M4) |
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 

@@ -60,9 +60,9 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   scopes. Each memory is used only where it applies, and you can add, edit, archive or
   forget any of them. Importing documents never creates memories.
 
-Not yet built: text recognition (OCR) for images and scans, agents with tools, the
-dashboard, the iPhone app beyond its first two screens, and on-device models other than
-Apple's (MLX). See
+Not yet built: agents with tools, the dashboard, and on-device models other than Apple's
+(MLX). Text recognition (OCR) for images and scans works in the iPhone app, not in the
+browser. See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
 
@@ -91,17 +91,27 @@ select them. `node scripts/make-samples.ts` rebuilds them.
 ## The iPhone app (in progress)
 
 `apps/mobile` is the iPhone app (React Native + Expo SDK 58), using the same packages as the
-browser app. So far it has **Command** (threads, streaming replies, Stop) and **Settings**
-(network switches, the test provider, LM Studio on your network, the audit log), in the same
-ice-crystal look, with its database on the phone (expo-sqlite).
+browser app, in the same ice-crystal look, with its database on the phone (expo-sqlite). Its tabs:
+* **Command:** threads, streaming replies with formatting, Stop, and per conversation the agent,
+  the library (off / all / chosen collections) and the project; the passages a reply used appear
+  under it as cited quotations.
+* **Library:** collections, import from the Files app (PDF, Word, EPUB, HTML, Markdown, text,
+  images), search with citations, the document inspector with notes, export of a collection.
+  PDFs are read with Apple's PDFKit; images and scanned pages are read by text recognition (OCR)
+  with Apple's Vision, on the phone, and marked as such with their confidence.
+* **Memory** and **Personality**, as in the browser app, including personality import and export.
+* **Settings:** network switches, AI providers, export everything / import / delete all data,
+  the audit log, and **This build** (what this copy of the app actually has on this iPhone).
+
+Semantic search can run on the phone itself with the sentence embedding built into iOS for a
+language you choose (nothing downloaded, nothing sent), or use an embedding model in LM Studio on
+your network.
 
 **Apple's on-device model (M3):** on an iPhone with Apple Intelligence and iOS 26+, Settings can add
 Apple Intelligence's own language model as a provider. It runs on the phone (nothing you send it
 leaves the device), streams replies, stops on Stop, and can fill in structured data (a JSON Schema
 subset). If it is unavailable the app says why and uses nothing else instead. It is a native Swift
 module (`apps/mobile/modules/fortress-foundation-models`).
-
-The library, memory and personality screens, export and import come at M4.
 
 **To install it on your iPhone:** GitHub's macOS servers compile it on every change (the "iPhone build"
 workflow). You download the unsigned app file from there and sign it on your PC with your own Apple ID
@@ -119,8 +129,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 395 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 26 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 400 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 60 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

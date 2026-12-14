@@ -59,9 +59,30 @@ and works offline.
      us which one your iOS uses.
    - **SQLite:** the version the app carries.
    - **Full-text search (FTS5):** should say "works". The library's keyword search needs it.
+   - **Documents (PDF, OCR):** should say "PDF text and text recognition on this iPhone" with a
+     number of recognition languages.
+   - **Sentence embeddings:** the languages iOS has built in for semantic search (English at least).
 3. Add the **test provider** in Settings and send a message in Command. It replies word by word, with
    no network.
 4. Force-quit the app and open it again. The conversation is still there.
+
+## Library, memory and your data (M4)
+
+These work offline too (acceptance test T12 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md)).
+
+1. **Library → Choose files…** and pick a few files from the Files app: a PDF, a Word file, a photo
+   of a printed page. Each shows its status as it is read. The photo should say its text was read by
+   text recognition (OCR) on this device, with a confidence. A scanned PDF does the same for its
+   pages without text.
+2. Search the library for a word from one of them; tap a result to inspect the document and its
+   passages.
+3. **Library → Semantic search → On this iPhone · English → Save → Build semantic index.** Then a
+   search finds passages with similar meaning too ("keyword + semantic").
+4. In **Command → Options**, set **Library** to *All collections* and ask about something in your
+   files. The passages used appear under the reply as **Sources from your library**.
+5. **Settings → Your data → Export everything** opens the share sheet: save the `.fortress` file to
+   Files. **Import a file…** with the same file shows what it contains before anything changes.
+6. Memory and Personality: add a memory; edit the personality and save a version.
 
 ## Apple's on-device model
 
@@ -114,6 +135,8 @@ LM Studio is optional; the app works without it.
 | The app won't open after a week | The 7-day signature ran out. Install again (step 6); your data is kept. |
 | Maximum number of apps / app IDs | A free Apple ID allows 3 sideloaded apps at a time and a few new app IDs a week. Remove another sideloaded app, or wait a few days. |
 | Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
+| A photo or scan imports as "Needs OCR" | This build's **Documents** row says whether text recognition is in the app. If it is and the import still fails, the document's notes give the reason. |
+| Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has. If none, use LM Studio on your network instead. |
 | The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |
 
 ## How the build is checked before you get it
@@ -127,15 +150,26 @@ Each build runs three jobs on GitHub's macOS servers:
   - Checks that it is built for arm64, with Hermes bytecode and SQLite with FTS5 compiled in.
   - Checks that Apple's model module is in the app and that FoundationModels is linked so the app
     still opens on iOS versions without it.
+  - Checks that the documents module (PDFKit, Vision) and the embeddings module (NaturalLanguage)
+    are in the app and linked.
 - **Simulator job:**
   - Starts the same app on an iOS Simulator and checks that it stays running.
-  - Takes screenshots of Command and Settings → This build, and reads their text.
-  - Checks the database the app created: all migrations, the FTS5 index and the default personality.
+  - Takes screenshots of Command, Library, Memory, Personality and Settings → This build, and reads
+    their text.
+  - Checks the database the app created: all migrations, the FTS5 index, the default personality
+    and the library's ten starting collections.
+  - Reads This build's Documents and Sentence embeddings rows: both modules must work in the app.
   - Reads what Settings → This build says about Apple's model (GitHub's Macs have no Apple
     Intelligence, so there it is "not available", and the app must keep running).
-- **Swift job:** builds the Swift half of Apple's model module on its own and runs its tests
-  (request reading, schema conversion, streaming pieces, errors, Stop, and a full request, which on
-  those Macs must end with "unavailable"). Real replies can only be checked on your iPhone.
+- **Swift job:** builds the Swift half of each native module on its own and runs its tests:
+  - Apple's model: request reading, schema conversion, streaming pieces, errors, Stop, and a full
+    request, which on those Macs must end with "unavailable". Real replies can only be checked on
+    your iPhone.
+  - Documents: PDFs and images made by the tests are read back. That covers a PDF's text and
+    details, a password-protected PDF, a rotated page, and text recognition on an image and on a
+    scanned page.
+  - Embeddings: the built-in English sentence embedding, and that related sentences come out closer
+    than unrelated ones.
 
 The screenshots are kept with the run as the **simulator-screenshots** artifact. A simulator is not
 your iPhone: the first install on the device is still the real test.
