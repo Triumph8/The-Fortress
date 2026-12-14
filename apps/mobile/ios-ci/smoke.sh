@@ -12,6 +12,15 @@ name=$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices[][] | sele
 echo "Simulator: $name ($udid)"
 xcrun simctl boot "$udid" || true
 xcrun simctl bootstatus "$udid" -b
+# Opening fortress:// links from outside the app makes iOS ask "Open in 'The Fortress'?". Approve the
+# scheme for the simulator's bridge in advance (the setting is read at boot, so boot once more).
+xcrun simctl shutdown "$udid"
+defaults write "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences/com.apple.launchservices.schemeapproval" \
+  "com.apple.CoreSimulator.CoreSimulatorBridge-->fortress" -string "$id"
+xcrun simctl boot "$udid"
+xcrun simctl bootstatus "$udid" -b
+xcrun simctl spawn "$udid" defaults write com.apple.launchservices.schemeapproval \
+  "com.apple.CoreSimulator.CoreSimulatorBridge-->fortress" -string "$id" || true
 xcrun simctl install "$udid" "$app"
 mkdir -p shots
 xcrun simctl launch "$udid" "$id"
@@ -23,6 +32,7 @@ read_screen() { # name, then text that must appear
   local text; text=$(swift ios-ci/ocr.swift "$shot")
   echo "--- $shot"; echo "$text"
   echo "::notice title=Screen text: $(basename "$shot" .png)::$(echo "$text" | head -40 | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 }')"
+  if grep -qF "Open in" <<<"$text"; then fail "iOS is asking to confirm opening the link (scheme approval did not take)"; fi
   for want in "$@"; do grep -qiF "$want" <<<"$text" || fail "$(basename "$shot") does not show \"$want\""; done
 }
 sleep 25
