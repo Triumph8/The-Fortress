@@ -58,7 +58,9 @@ PY
   echo "::error title=Simulator log about the app ending::$(__annotate < shots/ending.txt)"
 }
 fail() { echo "::error title=Smoke test::$1"; running || diagnose; exit 1; }
-running() { xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$id"; }
+# grep reads all of launchctl's output (no -q): quitting at the first match would stop launchctl with
+# a broken pipe, and with pipefail that counts as "not running".
+running() { xcrun simctl spawn "$udid" launchctl list | grep -F "UIKitApplication:$id" >/dev/null; }
 read_screen() { # name, then text that must appear
   local shot="shots/$1.png"; shift
   xcrun simctl io "$udid" screenshot "$shot" >/dev/null

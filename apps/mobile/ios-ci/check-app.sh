@@ -17,7 +17,7 @@ bundle="$app/main.jsbundle"
 magic=$(xxd -p -l 8 "$bundle")
 [ "$magic" = "c61fbc03c103191f" ] || fail "main.jsbundle is not Hermes bytecode ($magic)"
 # expo-sqlite compiles its own SQLite; with enableFTS the FTS5 module is in the binary.
-if ! { strings -a "$exe"; find "$app/Frameworks" -type f -perm -u+x -exec strings -a {} \; 2>/dev/null; } | grep -q "fts5: "; then
+if ! { strings -a "$exe"; find "$app/Frameworks" -type f -perm -u+x -exec strings -a {} \; 2>/dev/null; } | grep "fts5: " >/dev/null; then
   fail "SQLite in this build has no FTS5"
 fi
 # Apple's model module (M3): registered with Expo, and FoundationModels weak-linked so the app still
