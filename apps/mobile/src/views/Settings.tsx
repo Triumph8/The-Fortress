@@ -1,7 +1,8 @@
-/* Settings: network switches, AI providers (test provider, LM Studio or another OpenAI-compatible
-   server on your network), where data is kept, and the audit log. Same rules and wording as the
+/* Settings: network switches, AI providers (Apple's on-device model, test provider, LM Studio or
+   another OpenAI-compatible server on your network), where data is kept, the audit log and what
+   this build runs on. Same rules and wording as the
    web app; export, import and erase arrive with the M4 screens. */
-import { APP_VERSION, type AuditEvent, classifyEndpoint, NETWORK_SETTINGS, type Settings } from "@fortress/core";
+import { APP_VERSION, type AuditEvent, classifyEndpoint, NETWORK_SETTINGS, type ResponseSchema, type Settings } from "@fortress/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import type { BuildInfo } from "../build-info.ts";
@@ -90,6 +91,12 @@ function Providers() {
     void load();
   }, [load, version]);
 
+  const hasApple = providers?.some((p) => p.config.kind === "apple-foundation") ?? true;
+  const addApple = async () => {
+    const c = await runtime.saveProvider({ kind: "apple-foundation", display_name: "Apple on-device model", endpoint: "", enabled: true, options: {} });
+    if (!defaultId) await set("default_provider_id", c.id);
+    changed();
+  };
   const addMock = async () => {
     const c = await runtime.saveProvider({ kind: "mock", display_name: "Test provider (not AI)", endpoint: "", enabled: true, options: {} });
     if (!defaultId) await set("default_provider_id", c.id);
@@ -124,6 +131,10 @@ function Providers() {
             {p.config.endpoint ? <Muted small>{p.config.endpoint}</Muted> : null}
             {p.status.models.slice(0, 5).map((m) => <Text key={m.id} style={s.model}>{m.id} · context {m.contextWindow.toLocaleString()} tokens</Text>)}
             {p.config.kind === "mock" && <Muted small>Repeats your message back. For testing the app only; it is not AI.</Muted>}
+            {p.config.kind === "apple-foundation" && (
+              <Muted small>Apple Intelligence's language model, running on this iPhone. What you send it stays on the phone. Small: best for short answers.</Muted>
+            )}
+            {p.config.kind === "apple-foundation" && p.config.enabled && p.status.availability === "available" && <StructuredTest providerId={p.config.id} />}
             <View style={s.row}>
               <Button small title={p.config.enabled ? "Switch off" : "Switch on"} label={`${p.config.enabled ? "Switch off" : "Switch on"} ${p.config.display_name}`} onPress={() => void toggle(p)} />
               {defaultId !== p.config.id && <Button small title="Make default" onPress={() => void set("default_provider_id", p.config.id)} />}
@@ -141,11 +152,52 @@ function Providers() {
       })}
       <View style={[s.row, s.top]}>
         <Button small title="Check again" onPress={() => void load()} />
+        {runtime.foundationModels && !hasApple && <Button small title="Add Apple on-device model" onPress={() => void addApple()} />}
         <Button small title="Add test provider" onPress={() => void addMock()} />
         <Button small title={adding ? "Cancel" : "Add a model server…"} onPress={() => setAdding((a) => !a)} />
       </View>
       {adding && <AddServer onDone={() => { setAdding(false); changed(); }} />}
     </Panel>
+  );
+}
+
+/* A fixed structured-output request, so the owner can check guided generation on the device. */
+const TEST_PROMPT = "Invent a quiet reading room carved from ice: give it a name, a one-sentence description, a mood, a rating from 1 to 5, up to three tags, and whether it is outdoors.";
+const TEST_SCHEMA: ResponseSchema = {
+  type: "object",
+  properties: {
+    name: { type: "string", description: "A short name" },
+    description: { type: "string", description: "One sentence" },
+    mood: { type: "string", enum: ["calm", "bright", "mysterious"] },
+    rating: { type: "integer", minimum: 1, maximum: 5 },
+    tags: { type: "array", items: { type: "string" }, maxItems: 3 },
+    outdoors: { type: "boolean" },
+  },
+  required: ["name", "description", "mood", "rating", "tags", "outdoors"],
+};
+
+function StructuredTest({ providerId }: { providerId: string }) {
+  const { runtime } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await runtime.structured(providerId, TEST_PROMPT, TEST_SCHEMA);
+      setResult(r.ok ? { ok: true, text: JSON.stringify(r.value, null, 2) } : { ok: false, text: r.message });
+    } catch (e) {
+      setResult({ ok: false, text: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={s.form} accessibilityLabel="Structured output test">
+      <Button small title={busy ? "Asking the model…" : "Test structured output"} disabled={busy} onPress={() => void run()} />
+      {result?.ok && <Text style={s.model}>{result.text}</Text>}
+      {result && !result.ok && <Notice>{result.text}</Notice>}
+    </View>
   );
 }
 
@@ -241,6 +293,20 @@ function Audit() {
   );
 }
 
+const APPLE_REASON: Record<string, string> = {
+  "device-not-eligible": "not available: this device can't run Apple Intelligence",
+  "apple-intelligence-off": "not available: turn on Apple Intelligence in the iPhone's Settings",
+  "model-not-ready": "getting ready: the model is still downloading",
+  "ios-too-old": "not available: needs iOS 26 or later",
+};
+
+function appleText(st: BuildInfo["appleModel"]): string {
+  if (!st) return "not in this build";
+  if (st.availability === "available") return `available · context ${(st.contextSize ?? 4096).toLocaleString()} tokens`;
+  if (st.availability === "error") return `could not check: ${st.reason}`;
+  return APPLE_REASON[st.reason ?? ""] ?? `not available (${st.reason ?? "no reason given"})`;
+}
+
 function Build() {
   const { runtime } = useApp();
   const [info, setInfo] = useState<BuildInfo | null>(null);
@@ -254,6 +320,7 @@ function Build() {
     ["Text decoding", info.textDecoding === "engine" ? "built into the engine" : info.textDecoding === "app" ? "the app's own decoder" : "not started yet"],
     ["SQLite", info.sqlite],
     ["Full-text search (FTS5)", info.fts5 ? "works" : "missing: the library's keyword search will not work"],
+    ["Apple on-device model", appleText(info.appleModel)],
   ] : [];
   return (
     <Panel label="This build">

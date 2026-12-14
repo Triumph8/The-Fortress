@@ -5,6 +5,7 @@ export * from "./policy.ts";
 export * from "./memory.ts";
 export * from "./prompt.ts";
 export * from "./schema.ts";
+export * from "./structured.ts";
 export * from "./bundle.ts";
 export * from "./settings.ts";
 export * from "./store.ts";

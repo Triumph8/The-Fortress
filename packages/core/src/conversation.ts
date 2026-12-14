@@ -201,7 +201,7 @@ export class ConversationService {
           replyModel = ev.model || model;
           if (ev.finishReason === "cancelled") status = "partial";
           break;
-        } else {
+        } else if (ev.type === "error") {
           status = reply ? "partial" : "error";
           const saved = await persist();
           yield { type: "notice", code: "provider-error", message: ev.error.message + (saved ? " The partial reply was kept." : "") };

@@ -7,6 +7,7 @@ import { jest } from "@jest/globals";
 import { createUuidV7, type Settings } from "@fortress/core";
 import { createEgress, type Transport } from "@fortress/egress";
 import { migrate, SqliteStore } from "@fortress/storage";
+import type { FoundationModelsBridge } from "@fortress/providers";
 import { openNativeDriver } from "@fortress/storage-native";
 import { render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
@@ -15,7 +16,7 @@ import { readBuildInfo } from "../src/build-info.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Shell } from "../src/Shell.tsx";
 
-export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings } = {}) {
+export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge } = {}) {
   const driver = await openNativeDriver(openNodeExpoSqlite());
   let t = Date.parse("2026-12-13T10:00:00.000Z");
   const clock = { nowMs: () => (t += 1) };
@@ -34,7 +35,8 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
   const runtime = await new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport, settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, "engine"),
+    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null),
+    foundationModels: opts.foundationModels ?? null,
   }).init();
   const view = await render(<Shell runtime={runtime}>{screen}</Shell>);
   return { ...view, runtime, store, transport, gate };

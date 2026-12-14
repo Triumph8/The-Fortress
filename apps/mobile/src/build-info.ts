@@ -1,7 +1,9 @@
 /* What this copy of the app is running on, shown in Settings → This build: the JavaScript engine,
    which UTF-8 decoder streamed replies use, the SQLite version, and whether full-text search
-   (FTS5, which the library's keyword index needs) works in it. Read from the live database, so it
-   is a real check on the device, not a description of what should be there. */
+   (FTS5, which the library's keyword index needs) works in it, and what iOS says about Apple's
+   on-device model. Read from the live database and the system, so it is a real check on the
+   device, not a description of what should be there. */
+import type { FoundationModelsBridge, FoundationModelsStatus } from "@fortress/providers";
 import type { SqlDriver } from "@fortress/storage";
 
 export interface BuildInfo {
@@ -9,9 +11,13 @@ export interface BuildInfo {
   textDecoding: "engine" | "app" | null;
   sqlite: string;
   fts5: boolean;
+  /* null: the native module is not in this build. */
+  appleModel: FoundationModelsStatus | { availability: "error"; reason: string } | null;
 }
 
-export async function readBuildInfo(driver: SqlDriver, textDecoding: BuildInfo["textDecoding"]): Promise<BuildInfo> {
+export async function readBuildInfo(
+  driver: SqlDriver, textDecoding: BuildInfo["textDecoding"], foundationModels: FoundationModelsBridge | null = null,
+): Promise<BuildInfo> {
   const engine = "HermesInternal" in globalThis ? "Hermes" : "not Hermes";
   const [row] = await driver.query("SELECT sqlite_version() AS v");
   let fts5 = false;
@@ -20,5 +26,9 @@ export async function readBuildInfo(driver: SqlDriver, textDecoding: BuildInfo["
     await driver.query("SELECT count(*) AS n FROM chunks_fts");
     fts5 = true;
   } catch { /* fts5 stays false */ }
-  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5 };
+  let appleModel: BuildInfo["appleModel"] = null;
+  if (foundationModels) {
+    appleModel = await foundationModels.status().catch((e: unknown) => ({ availability: "error" as const, reason: e instanceof Error ? e.message : String(e) }));
+  }
+  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel };
 }

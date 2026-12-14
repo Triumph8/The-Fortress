@@ -1,11 +1,13 @@
 # The iPhone app, compiled on GitHub's macOS runners (free for public repositories). The laptop
-# never compiles iOS code (decision D8). Two jobs run side by side:
+# never compiles iOS code (decision D8). Three jobs run side by side:
 #   device     - an unsigned .ipa, kept 30 days as this run's artifact. The owner signs and
 #                installs it with a free Apple ID (docs/IPHONE-INSTALL.md). Nothing is signed or
 #                published here and no Apple or Expo account is used.
 #   simulator  - the same app on an iOS Simulator: it must start, stay running, show its screens
 #                and create its database with the FTS5 index. Screenshots are kept 14 days; the
 #                text read from them appears as annotations on the run.
+#   swift      - the Swift core of Apple's model module (FoundationModels) built and tested on its
+#                own with `swift test` (M3).
 # Scripts: apps/mobile/ios-ci/.
 name: iPhone build
 
@@ -27,6 +29,14 @@ defaults:
     working-directory: apps/mobile
 
 jobs:
+  swift:
+    name: Apple model module (Swift tests)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash ios-ci/swift-test.sh
+
   device:
     name: iPhone (unsigned .ipa for sideloading)
     runs-on: macos-26

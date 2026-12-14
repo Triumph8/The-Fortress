@@ -43,6 +43,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
   }
 
   async *generate(request: GenerateRequest, signal: CancelSignal): AsyncGenerator<GenerateEvent> {
+    // Capabilities say structuredOutput "none": servers differ too much to promise it (provider-spec §3).
+    if (request.responseSchema) {
+      return yield { type: "error", error: { code: "unsupported", retryable: false, message: "Structured output is not supported for OpenAI-compatible servers yet." } };
+    }
     const r = await this.egress.sse({
       url: `${this.base}/chat/completions`, method: "POST", purpose: "provider:generate", timeoutMs: 120_000, signal,
       body: {

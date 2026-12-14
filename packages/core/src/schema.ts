@@ -1,6 +1,6 @@
 /* A small JSON Schema validator covering exactly the keywords used in contracts/json-schema:
    type, const, enum, required, properties, additionalProperties, pattern, minLength,
-   maxLength, minimum, maximum, items. Unknown keywords are ignored. */
+   maxLength, minimum, maximum, items, minItems, maxItems. Unknown keywords are ignored. */
 
 export interface Schema {
   type?: string | string[];
@@ -15,6 +15,8 @@ export interface Schema {
   minimum?: number;
   maximum?: number;
   items?: Schema;
+  minItems?: number;
+  maxItems?: number;
   [key: string]: unknown;
 }
 
@@ -46,6 +48,10 @@ export function validate(schema: Schema, value: unknown, path = "$"): string | n
   if (typeof value === "number") {
     if (schema.minimum !== undefined && value < schema.minimum) return `${path}: below minimum ${schema.minimum}`;
     if (schema.maximum !== undefined && value > schema.maximum) return `${path}: above maximum ${schema.maximum}`;
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) return `${path}: fewer than ${schema.minItems} items`;
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) return `${path}: more than ${schema.maxItems} items`;
   }
   if (Array.isArray(value) && schema.items) {
     for (let i = 0; i < value.length; i++) {

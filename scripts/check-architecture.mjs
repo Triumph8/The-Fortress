@@ -8,7 +8,9 @@
    4. Shared packages (used by both the browser and the iPhone app) stay platform-neutral: no DOM
       library in their tsconfig, no React, React Native, Expo, Node or browser-only imports, and no
       bundler-only imports such as Vite's "file.sql?raw" (React Native's bundler cannot load them).
-   Runs on source files (src/), not tests. Exit code 1 on any violation. */
+   5. The iPhone app's native modules (apps/mobile/modules, Swift) make no network requests: models
+      run on the device, and all network traffic goes through the gateway in JavaScript.
+   Runs on source files (src/, and the modules' Swift), not tests. Exit code 1 on any violation. */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -16,6 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|RTCPeerConnection|WebTransport)\b/;
 const NETWORK_OWNERS = ["packages/egress-web/src/", "packages/egress-native/src/"];
+const NATIVE_NETWORK = /\b(URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|NWBrowser|NWPathMonitor|CFStreamCreatePairWithSocket\w*|WKWebView)\b|^\s*(?:@\w+\s+)?import\s+(Network|WebKit)\b/;
 
 /* Which workspace packages each package may import. Platform packages end in -web or -native;
    only the app for that platform may use them. */
@@ -40,11 +43,11 @@ const PLATFORM_IMPORT = /^(react|react-dom|react-native|expo|expo-[\w-]+|@expo\/
 const stripComments = (code) =>
   code.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 
-function* sourceFiles(dir) {
+function* sourceFiles(dir, ext = /\.(ts|tsx|mts|js|mjs)$/) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) yield* sourceFiles(p);
-    else if (/\.(ts|tsx|mts|js|mjs)$/.test(name)) yield p;
+    if (statSync(p).isDirectory()) yield* sourceFiles(p, ext);
+    else if (ext.test(name)) yield p;
   }
 }
 
@@ -92,6 +95,20 @@ export function check(root) {
       if (Object.keys(pkg.dependencies ?? {}).length || Object.keys(pkg.peerDependencies ?? {}).length) {
         problems.push("packages/core/package.json has dependencies: core must have none");
       }
+    }
+  }
+  // Rule 5: native modules (Swift) never reach the network. Their tests (Tests/) are not shipped.
+  const modules = join(root, "apps", "mobile", "modules");
+  let hasModules = false;
+  try { hasModules = statSync(modules).isDirectory(); } catch {}
+  if (hasModules) {
+    for (const file of sourceFiles(modules, /\.swift$/)) {
+      const rel = relative(root, file).split(sep).join("/");
+      if (rel.includes("/Tests/") || rel.endsWith("/Package.swift")) continue;
+      stripComments(readFileSync(file, "utf8")).split("\n").forEach((line, i) => {
+        const m = NATIVE_NETWORK.exec(line);
+        if (m) problems.push(`${rel}:${i + 1} uses ${m[1] ?? `import ${m[2]}`}: native modules must not use the network`);
+      });
     }
   }
   return problems;

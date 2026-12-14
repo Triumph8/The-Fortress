@@ -36,6 +36,19 @@ describe("architecture check", () => {
     expect(problems[0]).toContain(`uses ${name}`);
   });
 
+  it.each([
+    ["URLSession", "let s = URLSession.shared"],
+    ["NWConnection", "let c = NWConnection(host: h, port: p, using: .tcp)"],
+    ["import Network", "import Network"],
+    ["import WebKit", "@preconcurrency import WebKit"],
+  ])("fails when a native module uses %s", (name, code) => {
+    const problems = fixture({
+      "apps/mobile/modules/m/ios/M.swift": `import Foundation\n// URLSession is not used here\n${code}\n`,
+      "apps/mobile/modules/m/ios/Tests/T.swift": code,
+    });
+    expect(problems).toEqual([`apps/mobile/modules/m/ios/M.swift:3 uses ${name}: native modules must not use the network`]);
+  });
+
   it("allows network APIs inside egress-web and egress-native, and ignores comments", () => {
     expect(fixture({
       "packages/egress-web/src/e.ts": "export const go = () => fetch('/x');",

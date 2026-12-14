@@ -43,7 +43,11 @@ sleep 8
 read_screen settings "Network" "Local network"
 xcrun simctl openurl "$udid" "fortress://settings?show=build"
 sleep 8
-read_screen build "This build" "Full-text search"
+read_screen build "This build" "Full-text search" "Apple on-device model"
+# GitHub's Macs are virtual machines without Apple Intelligence, so the model should be reported
+# unavailable here, with a reason, and the app must keep running.
+apple=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Apple on-device model" | tail -1)
+echo "::notice title=Apple on-device model (Simulator)::$apple"
 running || fail "the app stopped while switching screens"
 xcrun simctl terminate "$udid" "$id"
 data=$(xcrun simctl get_app_container "$udid" "$id" data)
@@ -57,4 +61,4 @@ echo "migrations=$migrations fts=$fts personalities=$personas fk_violations=$fk"
 [ "$fts" = 1 ] || fail "no FTS5 keyword index in the database"
 [ "$personas" -ge 1 ] || fail "the default personality was not created"
 [ "$fk" = 0 ] || fail "foreign key violations"
-echo "::notice title=Smoke test::Started on $name, stayed running, both screens read correctly; its database has migrations $migrations, the FTS5 index and the default personality"
+echo "::notice title=Smoke test::Started on $name, stayed running, its screens read correctly (Apple model: $apple); its database has migrations $migrations, the FTS5 index and the default personality"

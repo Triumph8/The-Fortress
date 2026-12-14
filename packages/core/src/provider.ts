@@ -1,5 +1,7 @@
 /* The model-provider contract (contracts/provider-spec.md). */
 
+import type { ResponseSchema } from "./structured.ts";
+
 export type Locality = "on-device" | "local-network" | "internet";
 
 export type Availability = "available" | "unavailable" | "preparing" | "needs-user-action";
@@ -35,6 +37,9 @@ export interface GenerateRequest {
   messages: ChatTurn[];
   temperature?: number;
   maxOutputTokens?: number;
+  /* Structured output (provider-spec §5): when set, the provider replies with one `structured`
+     event instead of text, or with an `unsupported` error if it cannot. */
+  responseSchema?: ResponseSchema;
 }
 
 export type ProviderErrorCode =
@@ -55,6 +60,7 @@ export interface ProviderError {
 
 export type GenerateEvent =
   | { type: "text"; delta: string }
+  | { type: "structured"; value: unknown }
   | { type: "done"; finishReason: "stop" | "length" | "cancelled"; model: string }
   | { type: "error"; error: ProviderError };
 

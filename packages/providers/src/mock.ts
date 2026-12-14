@@ -20,6 +20,9 @@ export class MockProvider implements ModelProvider {
   }
 
   async *generate(request: GenerateRequest, signal: CancelSignal): AsyncGenerator<GenerateEvent> {
+    if (request.responseSchema) {
+      return yield { type: "error", error: { code: "unsupported", retryable: false, message: "The test provider does not do structured output." } };
+    }
     const last = [...request.messages].reverse().find((m) => m.role === "user")?.content ?? "";
     const pieces = `Test provider (not AI). You said: "${last}"`.match(/[^ ]+ *| +/g) ?? [];
     for (let i = 0; i < pieces.length; i++) {

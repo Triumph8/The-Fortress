@@ -20,4 +20,16 @@ magic=$(xxd -p -l 8 "$bundle")
 if ! { strings -a "$exe"; find "$app/Frameworks" -type f -perm -u+x -exec strings -a {} \; 2>/dev/null; } | grep -q "fts5: "; then
   fail "SQLite in this build has no FTS5"
 fi
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, $(du -sh "$app" | cut -f1) in all"
+# Apple's model module (M3): registered with Expo, and FoundationModels weak-linked so the app still
+# starts on iOS before 26 (where the framework does not exist).
+binaries() { echo "$exe"; find "$app/Frameworks" -type f -perm -u+x 2>/dev/null || true; }
+# (grep without -q: with pipefail, -q stopping early would fail the pipe on SIGPIPE)
+strings -a "$exe" | grep "FortressFoundationModelsModule" >/dev/null || fail "the Apple model module is not registered in the app"
+weak=no; strong=no
+while read -r bin; do
+  if otool -l "$bin" | grep -A2 "LC_LOAD_WEAK_DYLIB" | grep "FoundationModels.framework" >/dev/null; then weak=yes; fi
+  if otool -l "$bin" | grep -A2 "cmd LC_LOAD_DYLIB" | grep "FoundationModels.framework" >/dev/null; then strong=yes; fi
+done < <(binaries)
+[ "$strong" = no ] || fail "FoundationModels is linked strongly: the app would not start before iOS 26"
+[ "$weak" = yes ] || fail "FoundationModels is not linked: Apple's model would be unavailable"
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, $(du -sh "$app" | cut -f1) in all"
