@@ -4,7 +4,7 @@
    on-device model, and whether PDF text and text recognition (the documents module) are present
    with the recognition languages iOS offers, and which sentence embeddings iOS has for semantic search. Read from the live database and the system, so it is a real check on the
    device, not a description of what should be there. */
-import type { FoundationModelsBridge, FoundationModelsStatus } from "@fortress/providers";
+import type { FoundationModelsBridge, FoundationModelsStatus, MlxBridge, MlxStatus } from "@fortress/providers";
 import type { SqlDriver } from "@fortress/storage";
 import type { Documents, DocumentsStatus } from "./documents.ts";
 import type { EmbeddingLanguage, OnDeviceEmbeddings } from "./embeddings.ts";
@@ -20,12 +20,15 @@ export interface BuildInfo {
   documents: DocumentsStatus | { error: string } | null;
   /* null: the embeddings module is not in this build. */
   embeddings: EmbeddingLanguage[] | { error: string } | null;
+  /* null: the MLX module is not in this build. */
+  mlx: MlxStatus | { availability: "error"; reason: string } | null;
 }
 
 export async function readBuildInfo(
   driver: SqlDriver, textDecoding: BuildInfo["textDecoding"], foundationModels: FoundationModelsBridge | null = null,
   documents: Pick<Documents, "status"> | null = null,
   embeddings: Pick<OnDeviceEmbeddings, "languages"> | null = null,
+  mlx: Pick<MlxBridge, "status"> | null = null,
 ): Promise<BuildInfo> {
   const engine = "HermesInternal" in globalThis ? "Hermes" : "not Hermes";
   const [row] = await driver.query("SELECT sqlite_version() AS v");
@@ -43,5 +46,7 @@ export async function readBuildInfo(
   if (documents) docs = await documents.status().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
   let langs: BuildInfo["embeddings"] = null;
   if (embeddings) langs = await embeddings.languages().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs };
+  let mlxStatus: BuildInfo["mlx"] = null;
+  if (mlx) mlxStatus = await mlx.status().catch((e: unknown) => ({ availability: "error" as const, reason: e instanceof Error ? e.message : String(e) }));
+  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs, mlx: mlxStatus };
 }

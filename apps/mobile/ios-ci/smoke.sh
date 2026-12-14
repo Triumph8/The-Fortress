@@ -91,7 +91,7 @@ sleep 8
 read_screen settings "Network" "Local network"
 xcrun simctl openurl "$udid" "fortress://settings?show=build"
 sleep 8
-read_screen build "This build" "Full-text search" "Apple on-device model" "Documents (PDF, OCR)" "Sentence embeddings"
+read_screen build "This build" "Full-text search" "Apple on-device model" "Documents (PDF, OCR)" "Sentence embeddings" "MLX models"
 # GitHub's Macs are virtual machines without Apple Intelligence, so the model should be reported
 # unavailable here, with a reason, and the app must keep running.
 apple=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Apple on-device model" | tail -1)
@@ -107,6 +107,10 @@ echo "::notice title=Sentence embeddings (Simulator)::$embeddings"
 if grep -qiE "not in this build|could not check" <<<"$embeddings" || ! grep -qiE "built into iOS|none built into" <<<"$embeddings"; then
   fail "the embeddings module is not working in the app: $embeddings"
 fi
+# MLX (M6b) is compiled in but cannot run in the Simulator: the module must say so, not be missing.
+mlx=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "MLX models" | tail -1)
+echo "::notice title=MLX models (Simulator)::$mlx"
+grep -qiF "not available in the Simulator" <<<"$mlx" || fail "the MLX module is not working in the app: $mlx"
 sleep 10 # anything the build screen started (module status checks) has time to end
 running || fail "the app stopped after the screens were read"
 xcrun simctl terminate "$udid" "$id"

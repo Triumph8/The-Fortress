@@ -48,4 +48,10 @@ while read -r bin; do
   if otool -L "$bin" | grep "/NaturalLanguage.framework/" >/dev/null; then linked=yes; fi
 done < <(binaries)
 [ "$linked" = yes ] || fail "NaturalLanguage is not linked: on-device semantic search would be missing"
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, $(du -sh "$app" | cut -f1) in all"
+# MLX models (M6b): the Expo module registered, and the engine (app target, Swift packages) compiled
+# in, with MLX's GPU kernels bundled.
+strings -a "$exe" | grep "FortressMLXModule" >/dev/null || fail "the MLX module is not registered in the app"
+strings -a "$exe" | grep "FortressMLXEngineImpl" >/dev/null || fail "the MLX engine is not compiled into the app"
+metallib=$(find "$app" -name "*.metallib" | head -1)
+[ -n "$metallib" ] || fail "no MLX GPU kernels (.metallib) in the app: MLX could not run"
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, MLX engine with $(basename "$metallib"), $(du -sh "$app" | cut -f1) in all"

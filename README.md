@@ -60,6 +60,10 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   scopes. Each memory is used only where it applies, and you can add, edit, archive or
   forget any of them. Importing documents never creates memories.
 
+* **On-device models with MLX** (M6, iPhone): small open models (Qwen3, Llama 3.2) that run on
+  the phone with no network. You download one in *Settings → On-device models*, only when you
+  ask, with Internet on; every file is checked before use.
+
 * **Dashboard** (M6): models and whether they are available, the network switches, storage, the
   library's indexes, the last export, and what needs your attention, on one screen.
 
@@ -73,7 +77,7 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   ask; a message that used library passages or outside tool results asks before every call.
   Each call is shown in the conversation and recorded in the audit log.
 
-Not yet built: the dashboard, and on-device models other than Apple's (MLX). Text recognition (OCR) for images and scans works in the iPhone app, not in the
+Not yet built: progression (D10, waiting for its description). Text recognition (OCR) for images and scans works in the iPhone app, not in the
 browser. See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
@@ -141,8 +145,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 486 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 70 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 496 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 81 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

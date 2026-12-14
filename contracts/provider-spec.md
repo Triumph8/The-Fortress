@@ -5,7 +5,7 @@
 ```ts
 interface ModelProvider {
   readonly id: string;
-  readonly kind: string;               // 'mock' | 'openai-compatible' | 'apple-foundation' | …
+  readonly kind: string;               // 'mock' | 'openai-compatible' | 'apple-foundation' | 'mlx' | …
   readonly locality: 'on-device' | 'local-network' | 'internet';   // derived, see policy-spec
   discover(): Promise<ProviderStatus>;
   generate(request: GenerateRequest, signal: AbortSignal): AsyncIterable<GenerateEvent>;
@@ -82,6 +82,7 @@ Swift task cancellation.
 | `mock` | on-device | Deterministic test provider. Its single model is `fortress-mock`, contextWindow 4096, streaming, tool calling only through `/tool` (§4). Its replies say they come from the test provider. **It is not AI.** |
 | `openai-compatible` | from endpoint | LM Studio, llama.cpp server, Ollama `/v1`. `GET {endpoint}/models`, `POST {endpoint}/chat/completions` with `stream: true`. Options: `default_model`, `context_window` (default 4096), `tool_calling` (default false; the user's word that the loaded model can call tools). Capabilities reported conservatively: streaming true, structuredOutput 'none', toolCalling = the `tool_calling` option. Answers a structured request with `unsupported`. Tool calling: tools-spec §6. |
 | `apple-foundation` | on-device | Apple's on-device model (FoundationModels, iOS 26+), only in the iPhone app (elsewhere `buildProvider` gives null). One model, `apple-on-device`, context from iOS (`contextSize`, iOS 26.4+) or 4096. Capabilities: streaming true, structuredOutput 'guided', toolCalling true (tools-spec §6), imageInput false. Unavailable reasons: `device-not-eligible` → unavailable, `apple-intelligence-off` → needs-user-action, `model-not-ready` → preparing, `ios-too-old` → unavailable. System messages become the session's instructions; earlier turns its transcript. Errors: context window → `context-overflow`; guardrail or refusal → `guardrail`; assets not ready or rate limited → `unavailable` (retryable); unsupported language or guide → `unsupported`; anything else → `internal`. Stop cancels the Swift task. |
+| `mlx` | on-device | Open models run with MLX (mlx-swift-lm), only in the iPhone app. Option `model`: an id from the app's catalog (`MLX_CATALOG`: each model pinned to a Hugging Face commit, every file with its size and hash). Available only once that model's files are on the phone and were checked; otherwise needs-user-action ("Download it in Settings → On-device models"), or unavailable with the reason (`simulator`, `no-metal`, `ios-too-old`, `not-in-build`) or for an id the catalog lacks. One model per provider, with the catalog's context window (8192). Capabilities: streaming true, structuredOutput 'none' (a structured request → `unsupported`), toolCalling false, imageInput false. Qwen3 is asked not to think aloud, and any `<think>…</think>` is dropped. The prompt plus room for the reply must fit the context window, otherwise `context-overflow`. Stop cancels the Swift task. The model runs in the app; it never touches the network. |
 
 ## 4. Mock provider script
 

@@ -112,7 +112,9 @@ describe("Settings with Apple's on-device model", () => {
     await mount(<SettingsScreen />);
     await screen.findByText("Add test provider");
     expect(screen.queryByText("Add Apple on-device model")).toBeNull();
-    expect(await screen.findByText("not in this build")).toBeTruthy();
+    // Neither Apple's model nor MLX is in this test build: each This build row says so.
+    expect(await screen.findAllByText("not in this build")).toHaveLength(2);
+    expect(screen.getByText("Apple on-device model")).toBeTruthy();
   });
 
   it("adds it as the default, reports it on this iPhone, and shows This build", async () => {

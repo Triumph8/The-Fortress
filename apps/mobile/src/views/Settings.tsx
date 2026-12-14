@@ -1,5 +1,5 @@
 /* Settings: network switches, AI providers (Apple's on-device model, test provider, LM Studio or
-   another OpenAI-compatible server on your network), where data is kept, the audit log and what
+   another OpenAI-compatible server on your network), on-device MLX models, where data is kept, the audit log and what
    this build runs on. Same rules and wording as the web app, including export, import and erase
    of all data through the iPhone's share sheet and file picker. */
 import {
@@ -14,6 +14,7 @@ import { errorText, fileStamp, useApp } from "../context.ts";
 import { languageName } from "../embeddings.ts";
 import type { ProviderView } from "../runtime.ts";
 import { Button, Choice, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
+import { OnDeviceModels } from "./OnDeviceModels.tsx";
 import { ToolServers } from "./ToolServers.tsx";
 import { color, font } from "../ui/theme.ts";
 
@@ -45,6 +46,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
     >
       <Network />
       <Providers />
+      <OnDeviceModels />
       <ToolServers />
       <Data />
       <Audit />
@@ -69,7 +71,7 @@ function Network() {
         value={settings[NETWORK_SETTINGS.localNetwork] === true} onChange={(v) => void set(NETWORK_SETTINGS.localNetwork, v)}
       />
       <SwitchRow
-        title="Internet" hint="Servers outside your network. No feature in this version needs it."
+        title="Internet" hint="Servers outside your network. Needed only to download on-device models."
         value={settings[NETWORK_SETTINGS.internet] === true} onChange={(v) => void set(NETWORK_SETTINGS.internet, v)}
       />
     </Panel>
@@ -463,6 +465,19 @@ function embeddingsText(st: BuildInfo["embeddings"]): string {
   return `built into iOS: ${st.map((l) => languageName(l.code)).join(", ")}`;
 }
 
+const MLX_REASON: Record<string, string> = {
+  simulator: "not available in the Simulator: runs on the iPhone itself",
+  "no-metal": "not available: this iPhone's GPU cannot run it",
+  "ios-too-old": "not available: needs iOS 17 or later",
+};
+
+function mlxText(st: BuildInfo["mlx"]): string {
+  if (!st) return "not in this build";
+  if (st.availability === "available") return `available${st.memoryBytes ? ` · ${Math.round(st.memoryBytes / (1024 * 1024)).toLocaleString()} MB of memory free for the app` : ""}`;
+  if (st.availability === "error") return `could not check: ${st.reason}`;
+  return MLX_REASON[st.reason ?? ""] ?? `not available (${st.reason ?? "no reason given"})`;
+}
+
 function Build() {
   const { runtime } = useApp();
   const [info, setInfo] = useState<BuildInfo | null>(null);
@@ -479,6 +494,7 @@ function Build() {
     ["Apple on-device model", appleText(info.appleModel)],
     ["Documents (PDF, OCR)", documentsText(info.documents)],
     ["Sentence embeddings", embeddingsText(info.embeddings)],
+    ["MLX models", mlxText(info.mlx)],
   ] : [];
   return (
     <Panel label="This build">

@@ -81,9 +81,14 @@ platforms must be re-checked when Phase 6 starts.
 * **iPhone backups:** the app's database is in its private storage, which iOS backups (iCloud or
   a computer) include unless you exclude the app in the backup settings. The owner chose to keep
   it that way (decision D17), so a lost phone does not lose the Fortress's data.
-* **MLX Swift / llama.cpp**: limited by memory (a 3B 4-bit model needs about 2 GB),
-  heat and app size. Models are downloaded only by explicit user action. Whether the
-  increased-memory entitlement is available to sideloaded apps must be confirmed.
+* **MLX models (M6b)**: run on the iPhone only, not in the iOS Simulator (MLX needs GPU
+  features the Simulator lacks), and need iOS 17 or later. A free Apple ID cannot sign the
+  increased-memory entitlement, so iOS gives the app its normal memory budget and only small
+  models are offered (0.3 to 0.9 GB to download, roughly that much memory while answering). A
+  larger model may be stopped by iOS. Long replies warm the phone and use the battery. Models are
+  downloaded only when you tap Download, from Hugging Face, with Internet switched on; they are
+  excluded from iPhone backups. MLX adds to the app's size (about 15 to 25 MB, to be measured).
+  llama.cpp is not used.
 * **Sideloading**: free Apple ID signing expires after 7 days and limits entitlements;
   a paid developer account lasts a year.
 * The iPhone app is a native React Native app with Swift modules (D14). It does not wrap

@@ -1,6 +1,6 @@
 /* Production start-up on the iPhone: the database file in the app's private storage (expo-sqlite),
    the schema brought up to date, Expo's fetch behind the gateway, IDs from the system's secure
-   random source, Apple's on-device model, PDF text and text recognition, and sentence embeddings
+   random source, Apple's on-device model, MLX models, PDF text and text recognition, and sentence embeddings
    through the app's native modules (on-device, no network). Nothing here reaches the network: providers are only contacted when the user
    has added one and switched on the matching network setting. */
 
@@ -15,6 +15,7 @@ import { nativeFiles } from "./device-files.ts";
 import { nativeDocuments } from "./documents.ts";
 import { nativeEmbeddings } from "./embeddings.ts";
 import { nativeFoundationModels } from "./foundation-models.ts";
+import { expoModelFs, nativeMlx } from "./mlx.ts";
 import { Runtime } from "./runtime.ts";
 
 export const DATABASE_NAME = "fortress.sqlite3";
@@ -35,11 +36,13 @@ export async function bootNative(): Promise<Runtime> {
   const foundationModels = nativeFoundationModels();
   const documents = nativeDocuments();
   const embeddings = nativeEmbeddings();
+  const mlx = nativeMlx();
   const runtime = new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createNativeEgress({ settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, textDecoding(), foundationModels, documents, embeddings),
+    build: () => readBuildInfo(driver, textDecoding(), foundationModels, documents, embeddings, mlx?.bridge ?? null),
     foundationModels,
+    mlx: mlx ? { bridge: mlx.bridge, fs: expoModelFs(mlx.excludeFromBackup) } : null,
     hash: nativeHash,
     ...(documents ? { pdf: documents.pdf, ocr: documents.ocr } : {}),
     files: nativeFiles,

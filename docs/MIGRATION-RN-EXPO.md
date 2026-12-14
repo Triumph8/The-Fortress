@@ -191,8 +191,9 @@ downloaded. `NLContextualEmbedding` needs its assets downloaded from Apple first
 (`requestAssets`), which would have to be an explicit user action through the Internet switch. It
 can be added later as an opt-in if the built-in embedding proves too weak.
 
-**`fortress-mlx`** (later): MLX Swift LM; model download is an explicit user action with size
+**`fortress-mlx`**: MLX Swift LM; model download is an explicit user action with size
 warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 GB).
+*As built (M6b):* see §13 item 9.
 
 ## 8. Local AI and LM Studio plan
 
@@ -280,6 +281,7 @@ and each of its tools stays off for every personality until the person turns it 
 | T11 | Provisioning expiry is documented and the refresh procedure works |
 | T12 | Offline on the iPhone: import a PDF, a Word file and a photo of a page (OCR, marked with its confidence); search them; semantic search with the built-in embedding; an export saved through the share sheet imports again after a preview (added at M4) |
 | T13 | Tools on the iPhone with Apple's model: a call that writes asks with its exact arguments; Allow runs it, Don't allow and Stop do not; each call is shown and audited; Personality → Tools changes what the agent may do (added at M5) |
+| T14 | MLX on the iPhone: with Internet on, download Qwen3 0.6B after confirming its size; the audit log shows each file request; then with Internet off and in Airplane Mode a reply streams and Stop works; deleting the model frees the space (added at M6) |
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
@@ -388,5 +390,28 @@ and each of its tools stays off for every personality until the person turns it 
    files sizes, counts), library index health (documents by status, keyword and semantic index
    coverage), the last full export, and a short list of what needs attention. It reads only and
    checks providers the way Settings does. The Simulator check opens it.
+9. **M6b: MLX on-device models. Built (2026-12-14), needs the iPhone (T14):**
+   * *Catalog* (`packages/providers/src/mlx-catalog.ts`): Qwen3 0.6B and 1.7B and Llama 3.2 1B
+     Instruct, 4-bit, from mlx-community on Hugging Face, each pinned to a commit, every file with
+     its size and SHA-256 (or Git's SHA-1 for small files). Only the files MLX needs (weights,
+     config, tokenizer). Qwen3 4B (2.2 GB) is left out until a device test shows it fits.
+   * *Download* (`apps/mobile/src/mlx-models.ts`): only when the person taps Download and confirms
+     the size, through the gateway (`Egress.download`, Internet switch, audited, redirects checked
+     hop by hop: policy-spec §3.1). Each file is checked before it counts; a stopped download
+     continues where it left off. Files are kept in the app's documents folder and excluded from
+     iPhone backups (they are large and can be downloaded again; D17 covers the database).
+   * *Provider* `mlx` (`packages/providers/src/mlx.ts`, provider-spec §3).
+   * *Native*: the Expo module `modules/fortress-mlx` (status, start, cancel, exclude from backup)
+     finds the engine in the app target by name. The engine
+     (`modules/fortress-mlx/app/FortressMLXEngineImpl.swift`) uses mlx-swift-lm 3.32.3, mlx-swift
+     0.32.3 and swift-transformers 1.3.0 (tokenizer from the model folder only), added to the
+     generated Xcode project by the config plugin `plugins/with-mlx.js`, each pinned exactly. MLX
+     is published only as Swift packages, which an Expo module (a pod) cannot depend on (expo
+     issue 37813), hence the split. Minimum iOS is now 17.0 (MLX needs it).
+   * *Not testable off the iPhone*: MLX cannot run in the iOS Simulator (Metal features), so CI
+     checks that it is compiled in, that its GPU kernels are bundled, and that the Simulator
+     reports "not available in the Simulator". Replies need the iPhone (T14).
+   * *Memory*: a free Apple ID cannot sign the increased-memory entitlement, so only small models
+     are offered (the largest is about 0.9 GB).
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

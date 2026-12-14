@@ -130,6 +130,25 @@ Acceptance test T13 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md). Uses Apple'
 With LM Studio (below), switch **Tool calling** on in the server's card if the loaded model supports
 tools (for example Qwen 2.5 or 3, Llama 3.1+); otherwise leave it off.
 
+## On-device models with MLX (M6)
+
+Acceptance test T14 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md). Needs iOS 17 or later; does not
+need Apple Intelligence.
+
+1. **Settings → This build → MLX models** should say "available".
+2. Turn on **Settings → Network → Internet** (use Wi-Fi). In **On-device models**, tap **Download…**
+   under *Qwen3 0.6B (4-bit)*. The app shows the size (about 330 MB) and asks; tap **Download**. The
+   progress shows below the model. You can leave Settings; **Stop** ends it, and a later
+   **Continue download…** keeps the files already checked.
+3. When it says *On this iPhone*, tap **Use for chats**. It appears under **AI providers**; make it
+   the default if you like. Turn **Internet** off again.
+4. In **Airplane Mode**, send a message in Command. The reply should appear piece by piece; **Stop**
+   should end it.
+5. **Settings → Audit log** shows each file request (to huggingface.co, then its file server).
+6. **Delete…** removes the model; the provider then says it needs downloading again.
+
+If the app closes while answering, iOS stopped it for using too much memory: tell me which model.
+
 ## Using LM Studio on your computer (optional)
 
 LM Studio is optional; the app works without it.

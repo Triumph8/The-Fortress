@@ -43,4 +43,13 @@ export interface Egress {
   sse(req: EgressRequest): Promise<{ ok: true; messages: AsyncIterable<SseMessage> } | EgressFailure>;
   /* A request whose answer may be JSON or a stream, whichever the server chooses (MCP). */
   exchange(req: EgressRequest): Promise<EgressExchange | EgressFailure>;
+  /* A file, streamed to `sink` chunk by chunk (model downloads, M6b). `timeoutMs` is how long the
+     server may stay silent, not the whole download. For internet requests the gateway follows up
+     to 5 redirects itself, each audited, and only to HTTPS hosts on the internet. */
+  download(req: EgressRequest, sink: DownloadSink): Promise<{ ok: true; bytes: number } | EgressFailure>;
+}
+
+export interface DownloadSink {
+  write(chunk: Uint8Array): Promise<void>;
+  progress?(bytes: number): void;
 }

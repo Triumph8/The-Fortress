@@ -1,4 +1,4 @@
-# Apple's on-device model (FoundationModels) for The Fortress. The app supports iOS 16.4+, and the
+# Apple's on-device model (FoundationModels) for The Fortress. The app supports iOS 17+ (16.4+ before M6), and the
 # framework exists only from iOS 26, so it is weak-linked: on older systems the module loads and
 # reports "ios-too-old" instead of the app failing to start.
 Pod::Spec.new do |s|

@@ -16,7 +16,9 @@ export interface TransportInit {
   body?: string;
   signal: AbortSignal;
   credentials: "omit";
-  redirect: "error"; // a redirect could lead somewhere less local than what was approved
+  /* "error": a redirect could lead somewhere other than what was approved. "manual" (downloads from
+     the internet only): the 3xx answer comes back, and the gateway checks the next hop itself. */
+  redirect: "error" | "manual";
   referrerPolicy: "no-referrer";
   cache: "no-store";
 }
@@ -74,9 +76,15 @@ async function* streamOf(body: NonNullable<TransportResponse["body"]>, release: 
   }
 }
 
+const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 5;
+
 export function createEgress(deps: EgressDeps): Egress {
-  async function open(req: EgressRequest, accept: string): Promise<{ ok: true; response: TransportResponse; locality: Locality; done: () => void } | EgressFailure> {
+  async function open(
+    req: EgressRequest, accept: string, opts: { download?: boolean } = {},
+  ): Promise<{ ok: true; response: TransportResponse; locality: Locality; done: () => void; touch: () => void } | { ok: "redirect"; to: string } | EgressFailure> {
     const locality = classifyEndpoint(req.url);
+    const manual = opts.download === true && locality === "internet";
     const base = { url: redact(req.url), method: req.method, purpose: req.purpose, locality };
     const fail = async (code: EgressFailure["code"], message: string, status?: number): Promise<EgressFailure> => {
       await deps.audit({ ...base, outcome: code === "policy-blocked" ? "blocked" : "failed", error: code, ...(status ? { status } : {}) });
@@ -92,7 +100,13 @@ export function createEgress(deps: EgressDeps): Egress {
 
     const controller = new AbortController();
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, req.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    const limit = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    let timer = setTimeout(() => { timedOut = true; controller.abort(); }, limit);
+    /* Downloads: the limit is on silence, so each chunk restarts it. */
+    const touch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { timedOut = true; controller.abort(); }, limit);
+    };
     const onAbort = () => controller.abort();
     req.signal?.addEventListener("abort", onAbort, { once: true });
     const done = () => {
@@ -108,7 +122,7 @@ export function createEgress(deps: EgressDeps): Egress {
         ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
         signal: controller.signal,
         credentials: "omit",
-        redirect: "error",
+        redirect: manual ? "manual" : "error",
         referrerPolicy: "no-referrer",
         cache: "no-store",
       });
@@ -118,18 +132,80 @@ export function createEgress(deps: EgressDeps): Egress {
       if (req.signal?.aborted) return fail("cancelled", "Cancelled.");
       return fail("network", "Could not reach the server.");
     }
+    const location = manual && REDIRECT_STATUS.has(response.status) ? response.headers?.get("location") : null;
+    if (location) {
+      done();
+      const origin = /^https?:\/\/[^/?#]+/i.exec(req.url)?.[0];
+      const to = /^https?:\/\//i.test(location) ? location : location.startsWith("/") && !location.startsWith("//") && origin ? origin + location : null;
+      if (!to) return fail("bad-response", "The server redirected to an address that is not valid.", response.status);
+      await deps.audit({ ...base, outcome: "redirected", status: response.status, to: redact(to) });
+      return { ok: "redirect", to };
+    }
     if (!response.ok) {
       done();
       const text = await response.text().catch(() => "");
       return fail("http", `The server answered ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`, response.status);
     }
     await deps.audit({ ...base, outcome: "sent", status: response.status });
-    return { ok: true, response, locality, done };
+    return { ok: true, response, locality, done, touch };
+  }
+
+  /* Everything but downloads: redirects are refused by the transport, so open never returns one. */
+  async function plain(req: EgressRequest, accept: string) {
+    const r = await open(req, accept);
+    if (r.ok === "redirect") throw new Error("unreachable: a redirect outside a download");
+    return r;
   }
 
   return {
+    async download(req, sink) {
+      /* Hugging Face answers large files with a redirect to its file servers. Each hop is checked
+         like a new request, and must stay on the internet over HTTPS: a redirect must never carry
+         a request into the home network (where the Local network switch would be bypassed) or
+         onto plain HTTP. */
+      let r = await open(req, "*/*", { download: true });
+      for (let hops = 0; r.ok === "redirect"; hops++) {
+        const to = r.to;
+        const locality = classifyEndpoint(to);
+        if (hops >= MAX_REDIRECTS) {
+          return { ok: false, code: "bad-response", message: "The server redirected too many times.", locality };
+        }
+        if (locality !== "internet" || !to.startsWith("https://")) {
+          await deps.audit({ url: redact(to), method: req.method, purpose: req.purpose, locality, outcome: "blocked", error: "policy-blocked" });
+          return { ok: false, code: "policy-blocked", message: "The download redirected away from the internet or off HTTPS, so it was not followed.", locality };
+        }
+        r = await open({ ...req, url: to }, "*/*", { download: true });
+      }
+      if (!r.ok) return r;
+      const { response, locality, done, touch } = r;
+      if (!response.body) {
+        done();
+        return { ok: false, code: "bad-response", message: "The server sent no data.", locality };
+      }
+      const reader = response.body.getReader();
+      let bytes = 0;
+      try {
+        for (;;) {
+          const { value, done: end } = await reader.read();
+          if (end) break;
+          if (!value?.length) continue;
+          touch();
+          await sink.write(value);
+          bytes += value.length;
+          sink.progress?.(bytes);
+        }
+        return { ok: true, bytes };
+      } catch {
+        reader.cancel().catch(() => {});
+        if (req.signal?.aborted) return { ok: false, code: "cancelled", message: "Cancelled.", locality };
+        return { ok: false, code: "network", message: `The download stopped after ${bytes} bytes.`, locality };
+      } finally {
+        done();
+      }
+    },
+
     async json(req) {
-      const r = await open(req, "application/json");
+      const r = await plain(req, "application/json");
       if (!r.ok) return r;
       const { response, locality, done } = r;
       try {
@@ -142,7 +218,7 @@ export function createEgress(deps: EgressDeps): Egress {
     },
 
     async sse(req) {
-      const r = await open(req, "text/event-stream");
+      const r = await plain(req, "text/event-stream");
       if (!r.ok) return r;
       if (!r.response.body) {
         r.done();
@@ -152,7 +228,7 @@ export function createEgress(deps: EgressDeps): Egress {
     },
 
     async exchange(req): Promise<EgressExchange | EgressFailure> {
-      const r = await open(req, "application/json, text/event-stream");
+      const r = await plain(req, "application/json, text/event-stream");
       if (!r.ok) return r;
       const { response, locality, done } = r;
       const header = (name: string) => response.headers?.get(name) ?? null;

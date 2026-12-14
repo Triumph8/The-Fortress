@@ -7,7 +7,8 @@ import { jest } from "@jest/globals";
 import { createUuidV7, type IncomingFile, type Settings } from "@fortress/core";
 import { createEgress, type Transport } from "@fortress/egress";
 import { migrate, SqliteStore } from "@fortress/storage";
-import type { FoundationModelsBridge } from "@fortress/providers";
+import type { FoundationModelsBridge, MlxBridge, MlxCatalogModel } from "@fortress/providers";
+import type { ModelFs } from "../src/mlx-models.ts";
 import { openNativeDriver } from "@fortress/storage-native";
 import { render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
@@ -41,7 +42,7 @@ export function scriptedFiles() {
 
 export const nodeHash = async (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
-export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown>; documents?: Documents; embeddings?: OnDeviceEmbeddings } = {}) {
+export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown>; documents?: Documents; embeddings?: OnDeviceEmbeddings; mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] } } = {}) {
   const driver = await openNativeDriver(openNodeExpoSqlite());
   let t = Date.parse("2026-12-13T10:00:00.000Z");
   const clock = { nowMs: () => (t += 1) };
@@ -60,12 +61,13 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
   const runtime = await new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport, settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null, opts.documents ?? null, opts.embeddings ?? null),
+    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null, opts.documents ?? null, opts.embeddings ?? null, opts.mlx?.bridge ?? null),
     foundationModels: opts.foundationModels ?? null,
     hash: nodeHash,
     ...(opts.documents ? { pdf: opts.documents.pdf, ocr: opts.documents.ocr } : {}),
     files: opts.files ?? scriptedFiles(),
     embeddings: opts.embeddings ?? null,
+    mlx: opts.mlx ?? null,
   }).init();
   await opts.seed?.(runtime); // data that exists before the screen opens
   const view = await render(<Shell runtime={runtime}>{screen}</Shell>);

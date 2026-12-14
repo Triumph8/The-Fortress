@@ -523,6 +523,8 @@ Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everythi
   `source_message_id` must exist (`contracts/bundle-spec.md` updated, vector added).
 * The gateway refuses HTTP redirects, sends no cookies or referrer, and logs URLs without
   query strings. A redirect could otherwise carry an approved local request to the internet.
+  Model downloads (M6b) are the one exception: from the internet, the gateway follows each hop
+  itself, only to HTTPS hosts on the internet (`contracts/policy-spec.md` §3.1).
 * `fflate` (zip) lives in `storage` (shared), not the app.
 
 ---

@@ -49,6 +49,16 @@ The internet switch does **not** imply the local-network switch, or the reverse.
 The egress layer re-classifies the actual request URL and applies this check to
 every request; a provider's claimed locality is never trusted.
 
+### 3.1 Redirects and downloads
+
+Requests never follow redirects, with one exception: a file download (`Egress.download`, used
+for MLX model files) to an `internet` URL. There the gateway follows up to 5 redirects itself.
+Each hop must be `https` and classify as `internet`; it is policy-checked and audited like a new
+request (`outcome: "redirected"` with the target, without its query string). A hop to a
+`local-network` address or to plain `http` is blocked and audited, even with Local network on:
+a server on the internet must not be able to send the app into the home network. A download's
+`timeoutMs` is how long the server may stay silent, not the whole transfer.
+
 ## 4. Provider selection
 
 Input: the provider list (each `{ id, locality, enabled, status }`, where `status` is

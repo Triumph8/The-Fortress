@@ -13,7 +13,8 @@ import {
 } from "@fortress/core";
 import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
-import { buildProvider, embeddingAccess, type FoundationModelsBridge } from "@fortress/providers";
+import { buildProvider, embeddingAccess, type FoundationModelsBridge, type MlxBridge, type MlxCatalogModel } from "@fortress/providers";
+import { MlxModels, type ModelFs } from "./mlx-models.ts";
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
 import type { DeviceFiles } from "./device-files.ts";
@@ -35,6 +36,8 @@ export interface RuntimeOptions {
   build?: () => Promise<BuildInfo>;
   /* Apple’s on-device model through the native module; null when this build or device has none. */
   foundationModels?: FoundationModelsBridge | null;
+  /* MLX models (M6b): the native module and where model files are kept; null when this build has none. */
+  mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] } | null;
   /* SHA-256 of imported files (the library's duplicate check). */
   hash: Hasher;
   /* PDF text and text recognition (the documents module); without them, PDFs and images are kept
@@ -63,6 +66,10 @@ export class Runtime {
   readonly embeddings: OnDeviceEmbeddings | null;
   readonly build: (() => Promise<BuildInfo>) | null;
   readonly foundationModels: FoundationModelsBridge | null;
+  /* MLX models: the bridge, and the downloaded models (Settings → On-device models). */
+  readonly mlx: MlxBridge | null;
+  readonly mlxModels: MlxModels | null;
+  private readonly mlxDeps: { bridge: MlxBridge; installed: MlxModels } | null;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -77,6 +84,10 @@ export class Runtime {
     this.foundationModels = opts.foundationModels ?? null;
     const pause = opts.pause;
     const foundationModels = this.foundationModels;
+    this.mlx = opts.mlx?.bridge ?? null;
+    this.mlxModels = opts.mlx ? new MlxModels({ egress: this.egress, fs: opts.mlx.fs, audit: (d) => this.audit("data", d), ...(opts.mlx.catalog ? { catalog: opts.mlx.catalog } : {}) }) : null;
+    this.mlxDeps = this.mlx && this.mlxModels ? { bridge: this.mlx, installed: this.mlxModels } : null;
+    const mlx = this.mlxDeps;
     this.personalities = new PersonalityService(store, clock, ids);
     this.memories = new MemoryService(store, clock, ids);
     this.files = opts.files ?? null;
@@ -93,7 +104,7 @@ export class Runtime {
       store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
-          const provider = buildProvider(config, { egress: this.egress, foundationModels, ...(pause ? { pause } : {}) });
+          const provider = buildProvider(config, { egress: this.egress, foundationModels, mlx, ...(pause ? { pause } : {}) });
           return provider ? [{ config, provider }] : [];
         }),
     });
@@ -129,7 +140,7 @@ export class Runtime {
   async providers(): Promise<ProviderView[]> {
     const configs = await this.store.listProviderConfigs();
     return Promise.all(configs.map(async (config) => {
-      const provider = buildProvider(config, { egress: this.egress, foundationModels: this.foundationModels });
+      const provider = buildProvider(config, { egress: this.egress, foundationModels: this.foundationModels, mlx: this.mlxDeps });
       if (!provider) return { config, locality: "unknown", supported: false, status: { availability: "unavailable" as const, reason: "unsupported-kind", models: [] } };
       const status: ProviderStatus = config.enabled
         ? await provider.discover()
@@ -145,7 +156,7 @@ export class Runtime {
   ): Promise<{ ok: true; value: unknown } | { ok: false; message: string }> {
     const config = await this.store.getProviderConfig(providerId);
     if (!config?.enabled) return { ok: false, message: "That provider is switched off or has been removed." };
-    const provider = buildProvider(config, { egress: this.egress, foundationModels: this.foundationModels });
+    const provider = buildProvider(config, { egress: this.egress, foundationModels: this.foundationModels, mlx: this.mlxDeps });
     if (!provider) return { ok: false, message: "This provider cannot run on this device." };
     const status = await provider.discover();
     const model = status.models[0];

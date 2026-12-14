@@ -10,6 +10,7 @@
     "platforms": ["ios"],
     "ios": {
       "bundleIdentifier": "app.thefortress.local",
+      "deploymentTarget": "17.0",
       "supportsTablet": false,
       "infoPlist": {
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
@@ -20,7 +21,8 @@
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      ["expo-sqlite", { "enableFTS": true }]
+      ["expo-sqlite", { "enableFTS": true }],
+      "./plugins/with-mlx.js"
     ],
     "experiments": { "typedRoutes": false }
   }
