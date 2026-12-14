@@ -76,10 +76,12 @@ fortress/
 │  ├─ providers/                  # provider implementations, shared by browser and iPhone (M2a rename)
 │  ├─ ingest/                     # text extraction for the library, shared
 │  ├─ egress/                     # the network gateway: policy, audit, streaming; names no network API
-│  └─ egress-web/                 # wires the browser's fetch into egress: the ONLY network code
+│  ├─ egress-web/                 # wires the browser's fetch into egress: the ONLY network code
+│  └─ egress-native/             # wires Expo's fetch into egress: the iPhone's only network code (M2c)
 ├─ apps/
 │  ├─ web/                        # React UI (Vite). Depends on the packages above.
-│  └─ ios/                        # SwiftUI app + Swift packages (written later, compiled on macOS)
+│  ├─ mobile/                     # the iPhone app: Expo + React Native (D11, M2c); installed on its own
+│  └─ ios/                        # SwiftUI app (superseded by D11: Swift remains only for native modules)
 │     ├─ FortressCore/            #   Swift mirror of packages/core, same conformance vectors
 │     ├─ FortressStorage/         #   SQLite via GRDB (or the sqlite3 C API)
 │     ├─ FortressProviders/       #   FoundationModels, MLX, remote
@@ -92,7 +94,7 @@ fortress/
 
 ```
 apps/web    ──▶ core, storage-web, egress, egress-web, providers, ingest
-apps/mobile ──▶ core, storage, storage-native, egress, egress-native, providers, ingest   (M2c)
+apps/mobile ──▶ core, storage, storage-native, egress, egress-native, providers, ingest   (M2c; ingest from M4)
 egress-web, egress-native ──▶ core, egress
 storage-web, storage-native ──▶ core, storage
 providers, ingest, egress, storage ──▶ core (interfaces)

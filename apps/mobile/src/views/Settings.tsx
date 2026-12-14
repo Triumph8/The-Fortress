@@ -1,0 +1,247 @@
+/* Settings: network switches, AI providers (test provider, LM Studio or another OpenAI-compatible
+   server on your network), where data is kept, and the audit log. Same rules and wording as the
+   web app; export, import and erase arrive with the M4 screens. */
+import { APP_VERSION, type AuditEvent, classifyEndpoint, NETWORK_SETTINGS, type Settings } from "@fortress/core";
+import { useCallback, useEffect, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { errorText, useApp } from "../context.ts";
+import type { ProviderView } from "../runtime.ts";
+import { Button, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
+import { color, font } from "../ui/theme.ts";
+
+const LOCALITY_LABEL: Record<string, string> = { "on-device": "On this iPhone", "local-network": "Local network", internet: "Internet" };
+
+function useSettings() {
+  const { runtime, version, changed } = useApp();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  useEffect(() => {
+    void runtime.settings().then(setSettings);
+  }, [runtime, version]);
+  const set = useCallback(async (key: string, value: unknown) => {
+    await runtime.store.setSetting(key, value);
+    changed();
+  }, [runtime, changed]);
+  return { settings, set };
+}
+
+export function SettingsScreen() {
+  return (
+    <ScrollView style={kit.fill} contentContainerStyle={s.pad}>
+      <Network />
+      <Providers />
+      <Data />
+      <Audit />
+      <Text style={s.version}>v{APP_VERSION} · prototype</Text>
+    </ScrollView>
+  );
+}
+
+function Network() {
+  const { settings, set } = useSettings();
+  if (!settings) return null;
+  return (
+    <Panel label="Network">
+      <SectionLabel>Network</SectionLabel>
+      <Muted small>
+        The Fortress works offline. Each kind of connection is off until you switch it on, and nothing falls back to a less private
+        option if a local model fails. Every request is recorded in the audit log below.
+      </Muted>
+      <SwitchRow
+        title="Local network" hint="Servers on your home network, such as LM Studio on your computer."
+        value={settings[NETWORK_SETTINGS.localNetwork] === true} onChange={(v) => void set(NETWORK_SETTINGS.localNetwork, v)}
+      />
+      <SwitchRow
+        title="Internet" hint="Servers outside your network. No feature in this version needs it."
+        value={settings[NETWORK_SETTINGS.internet] === true} onChange={(v) => void set(NETWORK_SETTINGS.internet, v)}
+      />
+    </Panel>
+  );
+}
+
+const statusOf = (p: ProviderView): { text: string; tone?: "ok" | "amber" } => {
+  const st = p.status;
+  if (!p.config.enabled) return { text: "Off" };
+  if (st.availability === "available") return { text: `Available · ${st.models.length} model${st.models.length === 1 ? "" : "s"}`, tone: "ok" };
+  if (st.reason === "policy-blocked") return { text: "Blocked by your network settings", tone: "amber" };
+  return { text: st.message ?? st.reason ?? st.availability, tone: "amber" };
+};
+
+function Providers() {
+  const { runtime, version, changed } = useApp();
+  const { settings, set } = useSettings();
+  const [providers, setProviders] = useState<ProviderView[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const defaultId = (settings?.default_provider_id as string | null | undefined) ?? null;
+
+  const load = useCallback(() => runtime.providers().then(setProviders).catch((e) => setError(errorText(e))), [runtime]);
+  useEffect(() => {
+    void load();
+  }, [load, version]);
+
+  const addMock = async () => {
+    const c = await runtime.saveProvider({ kind: "mock", display_name: "Test provider (not AI)", endpoint: "", enabled: true, options: {} });
+    if (!defaultId) await set("default_provider_id", c.id);
+    changed();
+  };
+  const toggle = async (p: ProviderView) => {
+    await runtime.saveProvider({ ...p.config, enabled: !p.config.enabled });
+    changed();
+  };
+  const remove = async (p: ProviderView) => {
+    await runtime.store.deleteProviderConfig(p.config.id);
+    if (defaultId === p.config.id) await set("default_provider_id", null);
+    setConfirming(null);
+    changed();
+  };
+
+  return (
+    <Panel label="AI providers">
+      <SectionLabel>AI providers</SectionLabel>
+      {error && <Notice>{error}</Notice>}
+      {providers?.length === 0 && <Muted small>No provider yet. Your messages are still saved; add one to get replies.</Muted>}
+      {providers?.map((p) => {
+        const st = statusOf(p);
+        return (
+          <View key={p.config.id} style={s.provider} accessibilityLabel={p.config.display_name}>
+            <Text style={s.strong}>{p.config.display_name}</Text>
+            <View style={s.tags}>
+              <Tag tone="cyan">{LOCALITY_LABEL[p.locality] ?? p.locality}</Tag>
+              <Tag {...(st.tone ? { tone: st.tone } : {})}>{st.text}</Tag>
+              {defaultId === p.config.id && <Tag>Default</Tag>}
+            </View>
+            {p.config.endpoint ? <Muted small>{p.config.endpoint}</Muted> : null}
+            {p.status.models.slice(0, 5).map((m) => <Text key={m.id} style={s.model}>{m.id} · context {m.contextWindow.toLocaleString()} tokens</Text>)}
+            {p.config.kind === "mock" && <Muted small>Repeats your message back. For testing the app only; it is not AI.</Muted>}
+            <View style={s.row}>
+              <Button small title={p.config.enabled ? "Switch off" : "Switch on"} label={`${p.config.enabled ? "Switch off" : "Switch on"} ${p.config.display_name}`} onPress={() => void toggle(p)} />
+              {defaultId !== p.config.id && <Button small title="Make default" onPress={() => void set("default_provider_id", p.config.id)} />}
+              {confirming === p.config.id ? (
+                <>
+                  <Button small tone="danger" title="Remove" label={`Remove ${p.config.display_name}`} onPress={() => void remove(p)} />
+                  <Button small tone="ghost" title="Cancel" onPress={() => setConfirming(null)} />
+                </>
+              ) : (
+                <Button small tone="ghost" title="Remove…" onPress={() => setConfirming(p.config.id)} />
+              )}
+            </View>
+          </View>
+        );
+      })}
+      <View style={[s.row, s.top]}>
+        <Button small title="Check again" onPress={() => void load()} />
+        <Button small title="Add test provider" onPress={() => void addMock()} />
+        <Button small title={adding ? "Cancel" : "Add a model server…"} onPress={() => setAdding((a) => !a)} />
+      </View>
+      {adding && <AddServer onDone={() => { setAdding(false); changed(); }} />}
+    </Panel>
+  );
+}
+
+function AddServer({ onDone }: { onDone: () => void }) {
+  const { runtime } = useApp();
+  const [name, setName] = useState("LM Studio");
+  const [endpoint, setEndpoint] = useState("");
+  const [model, setModel] = useState("");
+  const [context, setContext] = useState("4096");
+  const [error, setError] = useState<string | null>(null);
+
+  let locality: string | null = null;
+  try {
+    const u = new URL(endpoint.trim());
+    if (u.protocol === "http:" || u.protocol === "https:") locality = classifyEndpoint(endpoint.trim());
+  } catch {
+    locality = null;
+  }
+
+  const submit = async () => {
+    const cw = Number(context);
+    if (!locality) return setError("Enter a full http:// or https:// address.");
+    if (!Number.isInteger(cw) || cw < 512 || cw > 2_000_000) return setError("Context size must be a whole number of at least 512.");
+    if (!name.trim()) return setError("Give the server a name.");
+    await runtime.saveProvider({
+      kind: "openai-compatible", display_name: name.trim(), endpoint: endpoint.trim(), enabled: true,
+      options: { context_window: cw, ...(model.trim() ? { default_model: model.trim() } : {}) },
+    });
+    onDone();
+  };
+
+  return (
+    <View style={s.form} accessibilityLabel="Add a model server">
+      <Muted small>
+        Any server that speaks the OpenAI chat API, such as LM Studio on your computer. On the iPhone, "localhost" is the phone itself:
+        use your computer's address on your network, and in LM Studio turn on serving on the local network.
+      </Muted>
+      <Field label="Name" value={name} onChangeText={setName} maxLength={100} />
+      <Field
+        label="Address" value={endpoint} onChangeText={setEndpoint} keyboardType="url" placeholder="http://192.168.1.20:1234/v1"
+        hint={locality ? `Counts as: ${LOCALITY_LABEL[locality]}. It is only contacted while that switch is on.` : "Your computer's address, for example http://192.168.1.20:1234/v1"}
+      />
+      <Field label="Model (optional)" hint="Leave empty to use the first model the server lists." value={model} onChangeText={setModel} />
+      <Field label="Context size (tokens)" value={context} onChangeText={setContext} keyboardType="number-pad" />
+      {error && <Notice>{error}</Notice>}
+      <Button tone="primary" title="Add server" onPress={() => void submit()} />
+    </View>
+  );
+}
+
+function Data() {
+  const { runtime } = useApp();
+  return (
+    <Panel label="Your data">
+      <SectionLabel>Your data</SectionLabel>
+      <Muted small>
+        {runtime.storage.persistent
+          ? "Stored on this iPhone, in the app's private storage. The app itself synchronises nothing. Your iPhone's own backups (iCloud or a computer) include app data unless you turn this app off in the backup settings."
+          : "Kept in memory only: it is lost when the app closes."}
+        {runtime.storage.note ? ` ${runtime.storage.note}` : ""}
+      </Muted>
+      <Muted small>Export, import and erase come to the iPhone app with the library screens (M4).</Muted>
+    </Panel>
+  );
+}
+
+const describe = (e: AuditEvent) => {
+  const d = e.detail as Record<string, unknown>;
+  if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
+  if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
+  return JSON.stringify(d);
+};
+
+function Audit() {
+  const { runtime, version } = useApp();
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  useEffect(() => {
+    const load = () => void runtime.store.listAudit(50).then(setEvents);
+    load();
+    return runtime.onAudit(load);
+  }, [runtime, version]);
+  return (
+    <Panel label="Audit log">
+      <SectionLabel>Audit log</SectionLabel>
+      <Muted small>Every network request (sent, failed or blocked). Newest first.</Muted>
+      {events.length === 0 ? <Muted small>Nothing yet.</Muted> : events.map((e) => (
+        <View key={e.id} style={s.audit}>
+          <Text style={s.when}>{new Date(e.at).toLocaleString()}</Text>
+          <Text style={s.what}>{describe(e)}</Text>
+        </View>
+      ))}
+    </Panel>
+  );
+}
+
+const s = StyleSheet.create({
+  pad: { padding: 12 },
+  strong: { ...font.body, color: color.ice, fontWeight: "600" },
+  provider: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 10, gap: 6 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  model: { ...font.small, color: color.text, fontFamily: "Menlo" },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  top: { marginTop: 10 },
+  form: { marginTop: 12, gap: 6 },
+  audit: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 6 },
+  when: { ...font.small, fontSize: 11.5, color: color.muted },
+  what: { ...font.small, color: color.text },
+  version: { ...font.small, color: color.muted, textAlign: "center", marginVertical: 16 },
+});

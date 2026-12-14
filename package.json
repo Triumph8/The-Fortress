@@ -5,7 +5,7 @@
   "description": "The Fortress: an offline-first personal intelligence platform. Browser prototype + (later) native iOS app.",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/web"
   ],
   "type": "module",
   "engines": {
@@ -19,7 +19,8 @@
     "lint": "node scripts/check-architecture.mjs",
     "schema": "node scripts/make-schema.mjs",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "check:mobile": "npm --prefix apps/mobile run typecheck && npm --prefix apps/mobile test && npm --prefix apps/mobile run bundle:ios"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",

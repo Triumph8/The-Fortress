@@ -288,6 +288,30 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
    (the library search index); the real type is checked when `apps/mobile` passes it in.
 4. **M2c: `apps/mobile` skeleton.** Expo app in its own workspace (no root install impact
    until then), theme ported, Command + Settings in RN, mock + LM Studio providers.
+   **Done (2026-12-13):** Expo SDK 58 (React Native 0.88, React 19.3, Expo Router), installed only in
+   `apps/mobile` (its own lockfile; the root workspaces are now `packages/*` and `apps/web`).
+   Metro and jest map `@fortress/*` to `packages/*/src` and resolve everything else from the app's own
+   `node_modules`, so the app builds without the root installed (as on Expo's servers), which was
+   checked by moving the root `node_modules` away. Screens: Command (threads, streaming, Stop, delete
+   with confirmation; replies as plain text until the Markdown renderer is ported) and Settings
+   (network switches, test provider, OpenAI-compatible server, default provider, audit log). The
+   ice look is ported: theme tokens, the emblem, the same spires artwork (generated module) and
+   faceted panels drawn with `react-native-svg`.
+   **`egress-native`** passes `expo/fetch` to the shared gateway: Expo's fetch streams response
+   bodies, and its iOS code honours `redirect: "error"` and sends no cookies with
+   `credentials: "omit"` (read in `expo/ios/Expo/Fetch`); React Native's global fetch does neither.
+   The M2a question about `TextDecoder`: Expo's runtime adds `TextDecoderStream` but relies on the
+   engine for `TextDecoder`, which could not be confirmed without a device, so `egress-native`
+   installs a WHATWG UTF-8 decoder only if the engine has none (checked against Node's decoder on
+   split and invalid input).
+   *Tests:* 12 jest-expo tests (screens over the real storage-native driver on `node:sqlite` and the
+   real gateway with a scripted transport; start-up; egress-native; artwork in sync), the app's
+   typecheck, and `expo export --platform ios` (Metro bundle compiled to Hermes bytecode). CI runs
+   all three in a new "iPhone app" job. iOS settings: `NSAllowsLocalNetworking` (plain HTTP to LAN
+   servers such as LM Studio) and a local-network usage description; `expo-sqlite` built with FTS5.
+   *Not yet verified, needs the device (M2d):* that the app starts on iOS, the storage suite on the
+   real expo-sqlite, FTS5 present, whether Hermes has `TextDecoder`, streaming from LM Studio over
+   Wi-Fi, and the local-network permission prompt. *Open decision:* D17 (device backups).
 5. **M2d: first build and sideload.** EAS (or GitHub Actions macOS) unsigned `.ipa` →
    AltStore/Sideloadly with a free Apple ID → installs and runs offline. Document the 7-day refresh.
 6. **M3 onward** as in §11, each step with its own tests and commit.

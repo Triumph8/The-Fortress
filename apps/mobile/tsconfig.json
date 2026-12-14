@@ -1,0 +1,18 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@fortress/*": ["../../packages/*/src/index.ts"],
+      "expo/fetch": ["./node_modules/expo/build/winter/fetch/index.d.ts"],
+      "fflate": ["./node_modules/fflate"]
+    },
+    "types": ["node"]
+  },
+  "include": ["src", "test", "../../packages/egress-native/src", "../../packages/storage-native/test/node-expo-sqlite.ts"]
+}

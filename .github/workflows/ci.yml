@@ -24,6 +24,28 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  mobile:
+    name: iPhone app (typecheck, tests, iOS bundle)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      # Only the app's own install: the build must not depend on the repository root being installed,
+      # as on Expo's build servers.
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx jest --ci
+      - run: npx expo export --platform ios --output-dir dist-ios
+        env:
+          CI: 1
+
   legacy:
     name: Legacy Python prototype (frozen, v0.2.0)
     runs-on: ubuntu-latest
@@ -40,4 +62,5 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
-  # macOS / iOS job deliberately absent until Phase 6 (decision D8).
+  # No macOS job (decision D8): the iPhone build itself runs on Expo's build servers (M2d). The mobile job above
+  # proves the JavaScript bundle builds; it does not compile native code.

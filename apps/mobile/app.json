@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "The Fortress",
+    "slug": "the-fortress",
+    "scheme": "fortress",
+    "version": "0.4.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#eef7fe",
+    "platforms": ["ios"],
+    "ios": {
+      "bundleIdentifier": "app.thefortress.local",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
+        "NSLocalNetworkUsageDescription": "Only when you switch on Local network in Settings: to reach model servers you run on your own network, such as LM Studio on your computer.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      ["expo-sqlite", { "enableFTS": true }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

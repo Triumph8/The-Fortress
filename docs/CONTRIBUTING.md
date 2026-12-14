@@ -22,6 +22,7 @@ npm run build      # production build of the web app
 |---|---|
 | `npm run typecheck` | `tsc` on each package with its own settings (core has no DOM or Node types) and on the tests |
 | `npm run lint` | `scripts/check-architecture.mjs`: network APIs only in the platform wiring, package dependency direction, every package has a rule, shared packages platform-neutral (no bundler-only imports such as `?raw`), core purity |
+| `npm run check:mobile` | the iPhone app: typecheck, jest-expo tests, and a Metro bundle for iOS. Run `npm ci` in `apps/mobile` first (about 450 MB) |
 | `npm run schema` | regenerates `packages/storage/src/schema.ts` from `contracts/sqlite/migrations/`; run it after changing a migration (a test fails until you do) |
 | `npm test` | Vitest: packages in Node (real SQLite via WebAssembly, real HTTP stub server), the web app in jsdom |
 
@@ -35,9 +36,11 @@ packages/storage-web    SQL driver for the browser: SQLite (wasm) in a Web Worke
 packages/storage-native SQL driver for the iPhone: expo-sqlite (given the database by apps/mobile)
 packages/egress         the network gateway (policy check, audit, timeouts, streaming); given a transport
 packages/egress-web     the browser's fetch wired into egress: the only code allowed to name the network
+packages/egress-native  Expo's fetch wired into egress: the iPhone app's only network code (needs apps/mobile installed)
 packages/providers      test provider, OpenAI-compatible provider and embeddings (shared with the iPhone app)
 packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EPUB; PDF via an injected reader)
 apps/web          React UI (Command, Library, Memory, Personality, Settings)
+apps/mobile       the iPhone app: Expo + React Native (Command, Settings so far). Its own install, not a root workspace
 samples/          the small demonstration library (rebuilt by scripts/make-samples.ts)
 legacy/python-prototype frozen v0.2.0 app (reference only; do not develop)
 docs/             architecture, decisions, platform limitations
