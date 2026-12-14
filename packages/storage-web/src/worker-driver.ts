@@ -1,6 +1,6 @@
 /* Main-thread side of the database worker. Requests are answered in order. */
 
-import type { OpenResult, Row, SqlDriver } from "./driver.ts";
+import type { OpenResult, Row, SqlDriver } from "@fortress/storage";
 import type { EngineRequest } from "./engine.ts";
 
 export function openWorkerDriver(): Promise<OpenResult> {

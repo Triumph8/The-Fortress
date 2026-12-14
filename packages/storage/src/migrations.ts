@@ -1,13 +1,9 @@
 /* Applies contracts/sqlite/migrations in order, recording each version. */
 
-import init0001 from "../../../contracts/sqlite/migrations/0001_init.sql?raw";
-import knowledge0002 from "../../../contracts/sqlite/migrations/0002_personality_knowledge.sql?raw";
 import type { SqlDriver } from "./driver.ts";
+import { MIGRATIONS } from "./schema.ts";
 
-export const MIGRATIONS: { version: number; sql: string }[] = [
-  { version: 1, sql: init0001 },
-  { version: 2, sql: knowledge0002 },
-];
+export { MIGRATIONS };
 
 export async function migrate(driver: SqlDriver, nowIso: string): Promise<number> {
   await driver.batch([{ sql: "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)" }]);
@@ -15,7 +11,7 @@ export async function migrate(driver: SqlDriver, nowIso: string): Promise<number
   for (const m of MIGRATIONS) {
     if (done.has(m.version)) continue;
     await driver.batch([
-      { sql: m.sql }, // sqlite exec runs the whole script; the batch makes it atomic
+      { sql: m.sql }, // a statement without parameters runs as a whole script; the batch makes it atomic
       { sql: "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", params: [m.version, nowIso] },
     ]);
   }

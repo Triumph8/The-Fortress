@@ -1,5 +1,5 @@
-/* What core needs from persistent storage. storage-web implements it on SQLite in
-   the browser; the iOS app will implement the same contract on SQLite with GRDB. */
+/* What core needs from persistent storage. packages/storage implements it on SQLite (SqliteStore);
+   storage-web runs that on sqlite-wasm in the browser, storage-native on expo-sqlite on the iPhone. */
 
 import type { BundleData, ImportCounts, KnownIds, MergeStrategy } from "./bundle.ts";
 import type { KnowledgeRepository } from "./knowledge.ts";

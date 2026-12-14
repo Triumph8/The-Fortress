@@ -5,11 +5,11 @@ import {
   FIXED_GUARDRAILS, MemoryService, parsePersonalityExport, type PersonalityDocument, PersonalityService,
 } from "@fortress/core";
 import { migrate, SqliteStore } from "../src/index.ts";
-import { openMemoryDriver } from "../src/local-driver.ts";
+import { openTestDriver, type TestDriver } from "./engines.ts";
 import { collect, handle, ids, scripted, testClock } from "./helpers.ts";
 
-async function open(image?: Uint8Array) {
-  const driver = await openMemoryDriver(image);
+async function open(saved?: TestDriver) {
+  const driver = saved ?? (await openTestDriver());
   await migrate(driver, "2026-12-13T10:00:00.000Z");
   const store = new SqliteStore(driver);
   const clock = testClock();
@@ -18,11 +18,9 @@ async function open(image?: Uint8Array) {
   return { driver, store, clock, personalities };
 }
 
-/* Close the database and open it again from the same bytes: what an app restart does with the file on disk. */
+/* Close the database and open it again from what was saved: what an app restart does with the file on disk. */
 async function restart(app: Awaited<ReturnType<typeof open>>) {
-  const image = app.driver.image();
-  await app.driver.close();
-  return open(image);
+  return open(await app.driver.reopen());
 }
 
 const edited = (doc: PersonalityDocument, changes: Partial<PersonalityDocument>): PersonalityDocument => ({ ...structuredClone(doc), ...changes });

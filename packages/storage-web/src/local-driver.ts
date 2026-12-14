@@ -1,7 +1,7 @@
 /* In-process SQLite (no worker). Used by tests in Node and as a fallback. */
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import type { SqlDriver } from "./driver.ts";
+import type { SqlDriver } from "@fortress/storage";
 import { prepareDatabase, runOnDatabase } from "./engine.ts";
 
 export interface MemoryDriver extends SqlDriver {

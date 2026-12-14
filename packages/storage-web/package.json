@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@fortress/core": "0.4.0",
-    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
-    "fflate": "^0.8.4"
+    "@fortress/storage": "0.4.0",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1"
   }
 }

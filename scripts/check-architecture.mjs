@@ -6,7 +6,8 @@
       and app has an entry in ALLOWED: a new one cannot slip in unchecked.
    3. core imports only its own files and contracts/, and has no npm dependencies.
    4. Shared packages (used by both the browser and the iPhone app) stay platform-neutral: no DOM
-      library in their tsconfig, and no React, React Native, Expo, Node or browser-only imports.
+      library in their tsconfig, no React, React Native, Expo, Node or browser-only imports, and no
+      bundler-only imports such as Vite's "file.sql?raw" (React Native's bundler cannot load them).
    Runs on source files (src/), not tests. Exit code 1 on any violation. */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -23,16 +24,17 @@ const ALLOWED = {
   egress: ["core"],
   providers: ["core"],
   ingest: ["core"],
-  "storage-web": ["core"],
+  storage: ["core"],
+  "storage-web": ["core", "storage"],
   "egress-web": ["core", "egress"],
-  "storage-native": ["core"],
+  "storage-native": ["core", "storage"],
   "egress-native": ["core", "egress"],
   web: ["core", "storage-web", "egress", "egress-web", "providers", "ingest"],
-  mobile: ["core", "storage-native", "egress", "egress-native", "providers", "ingest"],
+  mobile: ["core", "storage", "storage-native", "egress", "egress-native", "providers", "ingest"],
 };
 
 /* Shared by both platforms: these must run unchanged in the browser and in React Native. */
-const SHARED = ["core", "egress", "providers", "ingest"];
+const SHARED = ["core", "egress", "providers", "ingest", "storage"];
 const PLATFORM_IMPORT = /^(react|react-dom|react-native|expo|expo-[\w-]+|@expo\/.*|node:.*|@sqlite\.org\/.*|pdfjs-dist)(\/|$)/;
 
 const stripComments = (code) =>
@@ -77,6 +79,7 @@ export function check(root) {
           const ws = /^@fortress\/([\w-]+)/.exec(spec);
           if (ws && !(ALLOWED[unit.name] ?? []).includes(ws[1])) problems.push(`${at} imports @fortress/${ws[1]}, which ${unit.name} may not depend on`);
           if (SHARED.includes(unit.name) && unit.name !== "core" && PLATFORM_IMPORT.test(spec)) problems.push(`${at} ${unit.name} imports "${spec}": shared packages must stay platform-neutral`);
+          if (SHARED.includes(unit.name) && spec.includes("?")) problems.push(`${at} ${unit.name} imports "${spec}": a bundler-only import, which React Native cannot load`);
           if (unit.name === "core" && !spec.startsWith(".")) problems.push(`${at} core imports "${spec}": core may import only its own files and contracts/`);
           if (unit.name === "core" && spec.startsWith(".") && !spec.startsWith("./") && !spec.includes("/contracts/")) {
             problems.push(`${at} core imports "${spec}" from outside core`);

@@ -90,7 +90,7 @@ select them. `node scripts/make-samples.ts` rebuilds them.
 ## Develop
 
 ```
-npm run check     # architecture lint, typecheck, 270 tests, build
+npm run check     # architecture lint, typecheck, 342 tests, build
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

@@ -3,7 +3,7 @@ import { DEFAULT_PERSONALITY_ID, PersonalityService, KnowledgeService } from "@f
 import { describe, expect, it } from "vitest";
 import { createExtractor } from "../../ingest/src/index.ts";
 import { migrate, MIGRATIONS, SqliteStore } from "../src/index.ts";
-import { openMemoryDriver } from "../src/local-driver.ts";
+import { openTestDriver } from "./engines.ts";
 import { ids, testClock } from "./helpers.ts";
 
 const AT = "2026-12-01T09:00:00.000Z";
@@ -12,7 +12,7 @@ const M = "0193c0de-0000-7000-8000-000000000002";
 
 describe("upgrade from v0.3", () => {
   it("keeps every conversation, message and memory, and gives old memories the long-term scope", async () => {
-    const driver = await openMemoryDriver();
+    const driver = await openTestDriver();
     await driver.batch([
       { sql: "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)" },
       { sql: MIGRATIONS[0]!.sql },

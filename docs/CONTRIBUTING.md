@@ -21,7 +21,8 @@ npm run build      # production build of the web app
 | Command | What it does |
 |---|---|
 | `npm run typecheck` | `tsc` on each package with its own settings (core has no DOM or Node types) and on the tests |
-| `npm run lint` | `scripts/check-architecture.mjs`: network APIs only in the platform wiring, package dependency direction, every package has a rule, shared packages platform-neutral, core purity |
+| `npm run lint` | `scripts/check-architecture.mjs`: network APIs only in the platform wiring, package dependency direction, every package has a rule, shared packages platform-neutral (no bundler-only imports such as `?raw`), core purity |
+| `npm run schema` | regenerates `packages/storage/src/schema.ts` from `contracts/sqlite/migrations/`; run it after changing a migration (a test fails until you do) |
 | `npm test` | Vitest: packages in Node (real SQLite via WebAssembly, real HTTP stub server), the web app in jsdom |
 
 ## Layout
@@ -29,7 +30,9 @@ npm run build      # production build of the web app
 ```
 contracts/        language-neutral source of truth: SQL schema, JSON Schemas, specs, conformance vectors
 packages/core     domain logic: pure TypeScript, no DOM, no network, no storage, no dependencies
-packages/storage-web    SQLite (wasm) in a Web Worker on OPFS; FortressStore; bundle zip
+packages/storage        FortressStore on SQL (SqliteStore), migrations, bundle zip: shared by both apps
+packages/storage-web    SQL driver for the browser: SQLite (wasm) in a Web Worker on OPFS
+packages/storage-native SQL driver for the iPhone: expo-sqlite (given the database by apps/mobile)
 packages/egress         the network gateway (policy check, audit, timeouts, streaming); given a transport
 packages/egress-web     the browser's fetch wired into egress: the only code allowed to name the network
 packages/providers      test provider, OpenAI-compatible provider and embeddings (shared with the iPhone app)

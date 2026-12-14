@@ -4,10 +4,10 @@ import {
   type ProviderConfig, type ProviderHandle,
 } from "@fortress/core";
 import { migrate, SqliteStore } from "../src/index.ts";
-import { openMemoryDriver } from "../src/local-driver.ts";
+import { openTestDriver } from "./engines.ts";
 
 export async function freshStore() {
-  const driver = await openMemoryDriver();
+  const driver = await openTestDriver();
   await migrate(driver, "2026-12-13T10:00:00.000Z");
   return { driver, store: new SqliteStore(driver) };
 }

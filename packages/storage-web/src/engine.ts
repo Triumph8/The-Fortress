@@ -2,7 +2,7 @@
    worker and the in-process driver, so both behave identically. */
 
 import type { Database } from "@sqlite.org/sqlite-wasm";
-import type { Row, SqlParam, Statement } from "./driver.ts";
+import type { Row, SqlParam, Statement } from "@fortress/storage";
 
 export type EngineRequest =
   | { kind: "query"; sql: string; params?: SqlParam[] }

@@ -61,7 +61,8 @@ Facts about Expo, EAS and Apple signing are from knowledge as of mid-2026 and ar
  │ packages/core            ◀────── SHARED, unchanged ───┼─────┼──▶ packages/core            │
  │ packages/ingest (new)    ◀────── SHARED (portable) ───┼─────┼──▶ packages/ingest          │
  │ packages/providers       ◀── SHARED (renamed in M2a) ─┼─────┼──▶ packages/providers       │
- │ storage-native (new)  expo-sqlite → same SQL schema   │     │ storage-web  sqlite-wasm/OPFS│
+ │ packages/storage         ◀── SHARED store + schema ───┼─────┼──▶ packages/storage        │
+ │ storage-native (new)  expo-sqlite driver (M2b)        │     │ storage-web  sqlite-wasm/OPFS│
  │ packages/egress          ◀── SHARED policy + audit ───┼─────┼──▶ packages/egress          │
  │ egress-native  (new)  RN fetch into egress            │     │ egress-web  browser fetch    │
  │    │                                                  │     └──────────────────────────────┘
@@ -96,9 +97,9 @@ The "genuine native app, not a WebView" requirement is met: React Native renders
 | Markdown renderer (`markdown.tsx`) | React DOM elements | **Reusable with modifications** | parser is reusable; emit RN `<Text>` nodes instead of DOM tags |
 | Settings (network switches, providers, data, audit) | React DOM | **Replaceable with RN equivalent** | same runtime calls; RN `Switch`, lists, share sheet for export |
 | Visual identity (ice-crystal palette, spires, faceted panels) | CSS + one generated SVG | **Reusable with modifications** | port design tokens to a TS theme; clip-path facets → SVG (`react-native-svg`) |
-| `storage-web` (sqlite-wasm, OPFS worker) | browser | **Replaceable with Expo equivalent** | new `storage-native` on `expo-sqlite` implementing the same `SqlDriver`; `SqliteStore` (all SQL) reused unchanged |
+| `storage-web` (sqlite-wasm, OPFS worker) | browser | **Replaceable with Expo equivalent** | new `storage-native` on `expo-sqlite` implementing the same `SqlDriver`; `SqliteStore` (all SQL) reused unchanged. **M2b:** `SqliteStore`, `SqlDriver`, migrations and bundle zip moved unchanged to the shared `packages/storage`; `storage-native` done |
 | `egress-web` | browser `fetch` | **Reusable with modifications** | core logic is platform-neutral; RN also has `fetch` but streaming bodies need `expo/fetch` *(verify)*; extend the lint to the new package. **M2a:** logic split into `packages/egress`; lint extended |
-| Bundle zip (`fflate`) | storage-web | **Reusable without modification** | pure JS, works in RN; files go through `expo-file-system` + share sheet |
+| Bundle zip (`fflate`) | storage (shared, M2b) | **Reusable without modification** | pure JS, works in RN; files go through `expo-file-system` + share sheet |
 | Memory system (stated/inferred/imported, review queue) | core rules + schema; no screen yet | **Reusable without modification** | screens added in both apps |
 | Knowledge system | legacy notes only; v0.3 none | **Requires architectural design** → done in this branch (§10, `packages/ingest`) | PDF/OCR **require native Swift** on iPhone (PDFKit, Vision) |
 | Agents / orchestration | legacy agent table only | **Requires architectural redesign** | Fortress-owned orchestrator in core (Phase M5) |
@@ -271,6 +272,20 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
    streaming `fetch` body, or `egress-native` must pass `expo/fetch` and a decoder.
 3. **M2b: `storage-native`.** expo-sqlite `SqlDriver`; run the shared storage tests against it
    (in a Jest environment with expo-sqlite's test shim, or on device).
+   **Done (2026-12-13):** `SqliteStore`, `SqlDriver`, the migration runner and the bundle zip moved
+   unchanged into a shared `packages/storage`; the schema reaches it as a module generated from
+   `contracts/sqlite/migrations` (`npm run schema`, checked by a test), because React Native's
+   bundler cannot load Vite's `?raw` imports. `storage-native` is given the database that
+   `openDatabaseAsync` returns, turns foreign keys on and checks it, and answers one request at a
+   time with its own `BEGIN IMMEDIATE` transactions (expo-sqlite's `withTransactionAsync` lets other
+   queries in, and `withExclusiveTransactionAsync` uses a second connection without foreign keys).
+   The whole storage suite runs twice, as projects "storage (sqlite-wasm)" and "storage (expo-sqlite)".
+   *Test method changed from the plan:* instead of Jest with an Expo shim (which would install React
+   Native and Expo at the root), the expo-sqlite project runs the driver against a stand-in with
+   expo-sqlite's API on Node's built-in SQLite (`node:sqlite`, no new dependency), with the database
+   in a file. A type test pins expo-sqlite's published signatures. Still to verify on the iPhone
+   (M2c/M2d): the same suite on the real expo-sqlite, and that its SQLite build includes FTS5
+   (the library search index); the real type is checked when `apps/mobile` passes it in.
 4. **M2c: `apps/mobile` skeleton.** Expo app in its own workspace (no root install impact
    until then), theme ported, Command + Settings in RN, mock + LM Studio providers.
 5. **M2d: first build and sideload.** EAS (or GitHub Actions macOS) unsigned `.ipa` →

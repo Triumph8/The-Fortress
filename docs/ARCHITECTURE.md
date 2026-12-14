@@ -70,7 +70,9 @@ fortress/
 │     └─ export-import/           #   bundle round-trips
 ├─ packages/                      # TypeScript (browser prototype)
 │  ├─ core/                       # pure domain logic: no DOM, no fetch, no storage
-│  ├─ storage-web/                # SQLite (sqlite-wasm + OPFS) adapters + migration runner
+│  ├─ storage/                    # FortressStore on SQL (SqliteStore), migrations, bundle zip; shared (M2b)
+│  ├─ storage-web/                # SQL driver: sqlite-wasm + OPFS in a Web Worker
+│  ├─ storage-native/             # SQL driver: expo-sqlite, for the iPhone app (M2b)
 │  ├─ providers/                  # provider implementations, shared by browser and iPhone (M2a rename)
 │  ├─ ingest/                     # text extraction for the library, shared
 │  ├─ egress/                     # the network gateway: policy, audit, streaming; names no network API
@@ -90,9 +92,10 @@ fortress/
 
 ```
 apps/web    ──▶ core, storage-web, egress, egress-web, providers, ingest
-apps/mobile ──▶ core, storage-native, egress, egress-native, providers, ingest   (M2b–M2c)
+apps/mobile ──▶ core, storage, storage-native, egress, egress-native, providers, ingest   (M2c)
 egress-web, egress-native ──▶ core, egress
-providers, ingest, egress, storage-web, storage-native ──▶ core (interfaces)
+storage-web, storage-native ──▶ core, storage
+providers, ingest, egress, storage ──▶ core (interfaces)
 core ──▶ (nothing: no I/O of any kind)
 ```
 
@@ -488,7 +491,7 @@ Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everythi
 | 1 | `npm ci`, typecheck, test and build pass | `npm ci && npm run check && npm run build`; CI workflow |
 | 2 | Network APIs outside the platform wiring (`egress-web`, `egress-native`) fail the lint | `scripts/test/architecture.test.ts` |
 | 3 | `core` has no DOM, storage or network imports | core's tsconfig (`lib: ES2022`, `types: []`) + architecture test |
-| 4 | Migration 0001 is idempotent | `packages/storage-web/test/store.test.ts` |
+| 4 | Migration 0001 is idempotent | `packages/storage/test/store.test.ts` (on both SQL drivers) |
 | 5 | All conformance vectors pass | `packages/core/test/conformance.test.ts` (76 vectors, plus a bundle round-trip) |
 | 6 | Data survives a reload (OPFS) | **Manual**, done in Chromium (the app's browser pane): six messages incl. a partial one survived a reload |
 | 7 | Export → wipe → import gives identical data | `store.test.ts` |
@@ -513,7 +516,7 @@ Implemented on branch `phase-1/web-foundation`. Run `npm run check` for everythi
   `source_message_id` must exist (`contracts/bundle-spec.md` updated, vector added).
 * The gateway refuses HTTP redirects, sends no cookies or referrer, and logs URLs without
   query strings. A redirect could otherwise carry an approved local request to the internet.
-* `fflate` (zip) lives in `storage-web`, not the app.
+* `fflate` (zip) lives in `storage` (shared), not the app.
 
 ---
 
@@ -527,7 +530,7 @@ memory scopes in [memory-spec](../contracts/memory-spec.md), bundle format 2 in
 
 | Required proof (from the brief) | Verified by |
 |---|---|
-| Personality persists across restarts | `storage-web/test/personality.test.ts` (database closed and reopened from its file image); **manual**: edit kept after a browser reload on OPFS |
+| Personality persists across restarts | `storage/test/personality.test.ts` (database closed and reopened: from its file image in sqlite-wasm, from its file with expo-sqlite); **manual**: edit kept after a browser reload on OPFS |
 | Personality edits change no provider | `personality.test.ts`, `apps/web/test/personality-memory.test.tsx` |
 | Documents import and index locally | `knowledge.test.ts` (each format; the sample library), `library.test.tsx`; **manual**: all samples in the browser, the PDF through pdf.js's worker |
 | Search works offline | `knowledge.test.ts` (`fetch` replaced by one that throws), `library.test.tsx` (no fetch calls) |
@@ -536,7 +539,7 @@ memory scopes in [memory-spec](../contracts/memory-spec.md), bundle format 2 in
 | Removing a document removes its index entries | `knowledge.test.ts` (FTS rows, vectors, notes, original), `library.test.tsx` |
 | Unsupported files give clear errors | `ingest.test.ts`, `knowledge.test.ts`, `library.test.tsx` |
 | Memory and reference knowledge stay separate | `knowledge.test.ts` (imports create no memories; separate labelled prompt sections), `library.test.tsx` |
-| Upgrade from a v0.3 database keeps all data | `storage-web/test/upgrade.test.ts` |
+| Upgrade from a v0.3 database keeps all data | `storage/test/upgrade.test.ts` (on both SQL drivers) |
 
 ### Implementation notes
 

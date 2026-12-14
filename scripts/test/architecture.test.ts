@@ -80,11 +80,13 @@ describe("architecture check", () => {
       "packages/egress/tsconfig.json": '{"compilerOptions":{"lib":["ES2022","DOM"]}}',
       "packages/egress/src/e.ts": "export const e = 1;",
       "packages/storage-web/src/s.ts": 'import x from "@sqlite.org/sqlite-wasm";',
+      "packages/storage/src/m.ts": 'import sql from "../../../contracts/sqlite/migrations/0001_init.sql?raw";',
     });
     expect(problems).toEqual([
       "egress/tsconfig.json uses the DOM library: shared packages must not depend on the browser",
       expect.stringContaining('packages/providers/src/p.ts:1 providers imports "react-native"'),
       expect.stringContaining('packages/providers/src/p.ts:2 providers imports "node:fs"'),
+      expect.stringContaining('packages/storage/src/m.ts:1 storage imports "../../../contracts/sqlite/migrations/0001_init.sql?raw": a bundler-only import'),
     ]);
   });
 

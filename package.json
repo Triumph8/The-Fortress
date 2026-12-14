@@ -17,6 +17,7 @@
     "preview": "npm run preview -w @fortress/web",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "node scripts/check-architecture.mjs",
+    "schema": "node scripts/make-schema.mjs",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
