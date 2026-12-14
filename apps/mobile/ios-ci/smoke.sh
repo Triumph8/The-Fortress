@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Starts the simulator build and checks it really works: it stays running, its screens show what
+# they should (read from screenshots), and the database it made on first start has the full schema
+# with the FTS5 keyword index. Usage: ios-ci/smoke.sh (after build.sh simulator; run from apps/mobile).
+set -euo pipefail
+id=app.thefortress.local
+app=$(ls -d out/*.app | head -1)
+# The newest iOS runtime's iPhone Pro (the owner has an iPhone 15 Pro), else any iPhone.
+udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name | test("Pro$"))) + .) | .[0].udid')
+name=$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices[][] | select(.udid == $u) | .name')
+echo "Simulator: $name ($udid)"
+xcrun simctl boot "$udid" || true
+xcrun simctl bootstatus "$udid" -b
+xcrun simctl install "$udid" "$app"
+mkdir -p shots
+xcrun simctl launch "$udid" "$id"
+fail() { echo "::error title=Smoke test::$1"; exit 1; }
+running() { xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$id"; }
+read_screen() { # name, then text that must appear
+  local shot="shots/$1.png"; shift
+  xcrun simctl io "$udid" screenshot "$shot" >/dev/null
+  local text; text=$(swift ios-ci/ocr.swift "$shot")
+  echo "--- $shot"; echo "$text"
+  echo "::notice title=Screen text: $(basename "$shot" .png)::$(echo "$text" | head -40 | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 }')"
+  for want in "$@"; do grep -qiF "$want" <<<"$text" || fail "$(basename "$shot") does not show \"$want\""; done
+}
+sleep 25
+running || fail "the app is not running 25 s after launch (crashed?)"
+read_screen command "Command" "Settings"
+xcrun simctl openurl "$udid" "fortress://settings"
+sleep 8
+read_screen settings "Network" "Local network"
+xcrun simctl openurl "$udid" "fortress://settings?show=build"
+sleep 8
+read_screen build "This build" "Full-text search"
+running || fail "the app stopped while switching screens"
+xcrun simctl terminate "$udid" "$id"
+data=$(xcrun simctl get_app_container "$udid" "$id" data)
+db=$(find "$data" -name "fortress.sqlite3" | head -1)
+[ -n "$db" ] || fail "the app made no database"
+migrations=$(sqlite3 "$db" "SELECT group_concat(version) FROM schema_migrations")
+fts=$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE name = 'chunks_fts' AND sql LIKE '%fts5%'")
+personas=$(sqlite3 "$db" "SELECT count(*) FROM personalities")
+fk=$(sqlite3 "$db" "PRAGMA foreign_key_check" | wc -l | tr -d ' ')
+echo "migrations=$migrations fts=$fts personalities=$personas fk_violations=$fk"
+[ "$fts" = 1 ] || fail "no FTS5 keyword index in the database"
+[ "$personas" -ge 1 ] || fail "the default personality was not created"
+[ "$fk" = 0 ] || fail "foreign key violations"
+echo "::notice title=Smoke test::Started on $name, stayed running, both screens read correctly; its database has migrations $migrations, the FTS5 index and the default personality"

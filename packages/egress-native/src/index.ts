@@ -13,8 +13,16 @@ import { ensureTextDecoder } from "./utf8.ts";
 
 export { Utf8Decoder } from "./utf8.ts";
 
+let decoding: "engine" | "app" | null = null;
+
+/* Which UTF-8 decoder streamed replies use: the JavaScript engine's own, or the app's
+   (Utf8Decoder). Known once createNativeEgress has run; shown in Settings → This build. */
+export function textDecoding(): "engine" | "app" | null {
+  return decoding;
+}
+
 export function createNativeEgress(deps: Omit<EgressDeps, "transport">): Egress {
-  ensureTextDecoder();
+  decoding = ensureTextDecoder();
   return createEgress({
     ...deps,
     transport: async (url, init) => (await fetch(url, init)) as unknown as TransportResponse,

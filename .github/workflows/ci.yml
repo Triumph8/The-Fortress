@@ -62,5 +62,5 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
-  # No macOS job (decision D8): the iPhone build itself runs on Expo's build servers (M2d). The mobile job above
-  # proves the JavaScript bundle builds; it does not compile native code.
+  # Native iOS compilation is in ios.yml, on GitHub's macOS runners (M2d); never on the laptop (decision D8). The
+  # mobile job above proves the JavaScript bundle builds; it does not compile native code.

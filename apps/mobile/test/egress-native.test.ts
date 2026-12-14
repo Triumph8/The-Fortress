@@ -28,6 +28,12 @@ describe("egress-native", () => {
     expect(audit.map((a) => a.outcome)).toEqual(["blocked", "sent"]);
   });
 
+  it("records which text decoder streamed replies use", () => {
+    const { createNativeEgress, textDecoding } = (require("@fortress/egress-native") as typeof import("@fortress/egress-native"));
+    createNativeEgress({ settings: async () => ({}), audit: async () => {} });
+    expect(textDecoding()).toBe(typeof TextDecoder === "function" ? "engine" : "app");
+  });
+
   it("keeps the engine's own TextDecoder when there is one", async () => {
     const { Utf8Decoder } = (require("@fortress/egress-native") as typeof import("@fortress/egress-native"));
     expect(globalThis.TextDecoder).not.toBe(Utf8Decoder);

@@ -1,0 +1,70 @@
+# The iPhone app, compiled on GitHub's macOS runners (free for public repositories). The laptop
+# never compiles iOS code (decision D8). Two jobs run side by side:
+#   device     - an unsigned .ipa, kept 30 days as this run's artifact. The owner signs and
+#                installs it with a free Apple ID (docs/IPHONE-INSTALL.md). Nothing is signed or
+#                published here and no Apple or Expo account is used.
+#   simulator  - the same app on an iOS Simulator: it must start, stay running, show its screens
+#                and create its database with the FTS5 index. Screenshots are kept 14 days; the
+#                text read from them appears as annotations on the run.
+# Scripts: apps/mobile/ios-ci/.
+name: iPhone build
+
+on:
+  push:
+    branches: [main, "m*/**"]
+    paths: ["apps/mobile/**", "packages/**", "contracts/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  device:
+    name: iPhone (unsigned .ipa for sideloading)
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: bash ios-ci/build.sh device
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheFortress-unsigned-ipa
+          path: apps/mobile/out/TheFortress-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+  simulator:
+    name: iOS Simulator (starts, screens, database)
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: bash ios-ci/build.sh simulator
+      - run: bash ios-ci/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: apps/mobile/shots/
+          retention-days: 14
+          if-no-files-found: ignore

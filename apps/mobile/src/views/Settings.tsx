@@ -2,8 +2,9 @@
    server on your network), where data is kept, and the audit log. Same rules and wording as the
    web app; export, import and erase arrive with the M4 screens. */
 import { APP_VERSION, type AuditEvent, classifyEndpoint, NETWORK_SETTINGS, type Settings } from "@fortress/core";
-import { useCallback, useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+import type { BuildInfo } from "../build-info.ts";
 import { errorText, useApp } from "../context.ts";
 import type { ProviderView } from "../runtime.ts";
 import { Button, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
@@ -24,13 +25,22 @@ function useSettings() {
   return { settings, set };
 }
 
-export function SettingsScreen() {
+/* focus "build" scrolls to This build (link: fortress://settings?show=build). */
+export function SettingsScreen({ focus }: { focus?: string }) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (focus === "build") scroll.current?.scrollToEnd({ animated: false });
+  }, [focus]);
   return (
-    <ScrollView style={kit.fill} contentContainerStyle={s.pad}>
+    <ScrollView
+      ref={scroll} style={kit.fill} contentContainerStyle={s.pad}
+      onContentSizeChange={() => { if (focus === "build") scroll.current?.scrollToEnd({ animated: false }); }}
+    >
       <Network />
       <Providers />
       <Data />
       <Audit />
+      <Build />
       <Text style={s.version}>v{APP_VERSION} · prototype</Text>
     </ScrollView>
   );
@@ -231,7 +241,37 @@ function Audit() {
   );
 }
 
+function Build() {
+  const { runtime } = useApp();
+  const [info, setInfo] = useState<BuildInfo | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    runtime.build?.().then(setInfo, (e: unknown) => setFailed(errorText(e)));
+  }, [runtime]);
+  if (!runtime.build) return null;
+  const rows: [string, string][] = info ? [
+    ["JavaScript engine", info.engine],
+    ["Text decoding", info.textDecoding === "engine" ? "built into the engine" : info.textDecoding === "app" ? "the app's own decoder" : "not started yet"],
+    ["SQLite", info.sqlite],
+    ["Full-text search (FTS5)", info.fts5 ? "works" : "missing: the library's keyword search will not work"],
+  ] : [];
+  return (
+    <Panel label="This build">
+      <SectionLabel>This build</SectionLabel>
+      <Muted small>Checked on this iPhone each time the app starts.</Muted>
+      {failed && <Notice>{failed}</Notice>}
+      {rows.map(([k, v]) => (
+        <View key={k} style={s.fact}>
+          <Text style={s.when}>{k}</Text>
+          <Text style={s.what}>{v}</Text>
+        </View>
+      ))}
+    </Panel>
+  );
+}
+
 const s = StyleSheet.create({
+  fact: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 6 },
   pad: { padding: 12 },
   strong: { ...font.body, color: color.ice, fontWeight: "600" },
   provider: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 10, gap: 6 },

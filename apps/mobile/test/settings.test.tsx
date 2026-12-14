@@ -59,4 +59,12 @@ describe("Settings (iPhone)", () => {
     await waitFor(async () => expect(await runtime.store.listProviderConfigs()).toEqual([]));
     expect((await runtime.settings()).default_provider_id).toBeNull();
   });
+
+  it("This build reports the live database's SQLite version and that full-text search works", async () => {
+    await mount(<SettingsScreen focus="build" />);
+    expect(await screen.findByText("This build")).toBeTruthy();
+    expect(await screen.findByText(/^3\.\d+\.\d+$/)).toBeTruthy();
+    expect(screen.getByText("works")).toBeTruthy();
+    expect(screen.getByText("built into the engine")).toBeTruthy();
+  });
 });

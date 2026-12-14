@@ -67,7 +67,10 @@ export class Utf8Decoder {
   }
 }
 
-export function ensureTextDecoder(): void {
+/* Installs Utf8Decoder as TextDecoder if the engine has none. Says which one is in use. */
+export function ensureTextDecoder(): "engine" | "app" {
   const g = globalThis as { TextDecoder?: unknown };
-  if (typeof g.TextDecoder !== "function") g.TextDecoder = Utf8Decoder;
+  if (typeof g.TextDecoder === "function" && g.TextDecoder !== Utf8Decoder) return "engine";
+  g.TextDecoder = Utf8Decoder;
+  return "app";
 }

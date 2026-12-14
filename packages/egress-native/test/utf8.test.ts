@@ -2,7 +2,7 @@
    standard) on valid and invalid input, whole or split into chunks at any point. The rest of
    egress-native needs Expo and is tested in apps/mobile. */
 import { describe, expect, it } from "vitest";
-import { Utf8Decoder } from "../src/utf8.ts";
+import { ensureTextDecoder, Utf8Decoder } from "../src/utf8.ts";
 
 function random(seed: number) {
   let s = seed;
@@ -37,6 +37,21 @@ describe("fallback UTF-8 decoder", () => {
       expect(new Utf8Decoder().decode(bytes)).toBe(expected);
       const cuts = [...new Set(Array.from({ length: 3 }, () => Math.floor(rnd() * bytes.length)))].sort((a, b) => a - b);
       expect(streamed(bytes, cuts)).toBe(expected);
+    }
+  });
+
+  it("is installed only when the engine has no TextDecoder, and says which one is in use", () => {
+    const g = globalThis as { TextDecoder?: unknown };
+    const native = g.TextDecoder;
+    try {
+      expect(ensureTextDecoder()).toBe("engine");
+      expect(g.TextDecoder).toBe(native);
+      delete g.TextDecoder;
+      expect(ensureTextDecoder()).toBe("app");
+      expect(g.TextDecoder).toBe(Utf8Decoder);
+      expect(ensureTextDecoder()).toBe("app");
+    } finally {
+      g.TextDecoder = native;
     }
   });
 });

@@ -4,11 +4,12 @@
    has added one and switched on the matching network setting. */
 
 import { createUuidV7, isoFromMs } from "@fortress/core";
-import { createNativeEgress } from "@fortress/egress-native";
+import { createNativeEgress, textDecoding } from "@fortress/egress-native";
 import { migrate, SqliteStore } from "@fortress/storage";
 import { openNativeDriver } from "@fortress/storage-native";
 import { getRandomValues } from "expo-crypto";
 import { openDatabaseAsync } from "expo-sqlite";
+import { readBuildInfo } from "./build-info.ts";
 import { Runtime } from "./runtime.ts";
 
 export const DATABASE_NAME = "fortress.sqlite3";
@@ -23,6 +24,7 @@ export async function bootNative(): Promise<Runtime> {
   const runtime = new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createNativeEgress({ settings: () => store.getSettings(), audit }),
     pause,
+    build: () => readBuildInfo(driver, textDecoding()),
   });
   return runtime.init();
 }

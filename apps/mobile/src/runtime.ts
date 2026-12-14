@@ -8,6 +8,7 @@ import {
   MemoryService, PersonalityService, type ProviderConfig, type ProviderStatus, type Settings, withDefaults,
 } from "@fortress/core";
 import { buildProvider } from "@fortress/providers";
+import type { BuildInfo } from "./build-info.ts";
 
 export interface ProviderView {
   config: ProviderConfig;
@@ -21,6 +22,8 @@ export interface RuntimeOptions {
   egress: (audit: (detail: Record<string, unknown>) => Promise<void>) => Egress;
   /* Delay between test-provider words, so a reply visibly streams and can be stopped. */
   pause?: () => Promise<void>;
+  /* Engine, text decoding, SQLite and FTS5, for Settings → This build. */
+  build?: () => Promise<BuildInfo>;
 }
 
 export class Runtime {
@@ -28,6 +31,7 @@ export class Runtime {
   readonly personalities: PersonalityService;
   readonly memories: MemoryService;
   readonly egress: Egress;
+  readonly build: (() => Promise<BuildInfo>) | null;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -38,6 +42,7 @@ export class Runtime {
     opts: RuntimeOptions,
   ) {
     this.egress = opts.egress((d) => this.audit("egress", d));
+    this.build = opts.build ?? null;
     const pause = opts.pause;
     this.personalities = new PersonalityService(store, clock, ids);
     this.memories = new MemoryService(store, clock, ids);

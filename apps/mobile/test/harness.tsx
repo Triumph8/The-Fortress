@@ -11,6 +11,7 @@ import { openNativeDriver } from "@fortress/storage-native";
 import { render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { openNodeExpoSqlite } from "../../../packages/storage-native/test/node-expo-sqlite.ts";
+import { readBuildInfo } from "../src/build-info.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Shell } from "../src/Shell.tsx";
 
@@ -33,6 +34,7 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
   const runtime = await new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport, settings: () => store.getSettings(), audit }),
     pause,
+    build: () => readBuildInfo(driver, "engine"),
   }).init();
   const view = await render(<Shell runtime={runtime}>{screen}</Shell>);
   return { ...view, runtime, store, transport, gate };
