@@ -30,29 +30,36 @@ public enum NLEmbed {
     .simplifiedChinese, .traditionalChinese, .vietnamese, .thai, .indonesian,
   ]
 
+  // One lock for everything here: NLEmbedding is not documented as thread-safe.
   private static let lock = NSLock()
-  private static var cache: [String: NLEmbedding] = [:]
+  // The list is worked out once per launch. Only the embedding in use stays loaded (each is a model
+  // in memory), so checking every language does not keep them all.
+  private static var listed: [NLEmbedLanguage]?
+  private static var current: (code: String, embedding: NLEmbedding)?
 
   public static func languages() -> [NLEmbedLanguage] {
-    candidates.compactMap { lang in
-      guard let e = embedding(lang.rawValue) else { return nil }
-      return NLEmbedLanguage(code: lang.rawValue, dimension: e.dimension, revision: e.revision)
-    }
-  }
-
-  static func embedding(_ code: String) -> NLEmbedding? {
     lock.lock()
     defer { lock.unlock() }
-    if let e = cache[code] { return e }
+    if let l = listed { return l }
+    let l = candidates.compactMap { lang -> NLEmbedLanguage? in
+      guard let e = NLEmbedding.sentenceEmbedding(for: lang) else { return nil }
+      return NLEmbedLanguage(code: lang.rawValue, dimension: e.dimension, revision: e.revision)
+    }
+    listed = l
+    return l
+  }
+
+  private static func embedding(_ code: String) -> NLEmbedding? { // call with the lock held
+    if let c = current, c.code == code { return c.embedding }
     guard let e = NLEmbedding.sentenceEmbedding(for: NLLanguage(rawValue: code)) else { return nil }
-    cache[code] = e
+    current = (code, e)
     return e
   }
 
   public static func embed(_ texts: [String], language code: String) throws -> (language: NLEmbedLanguage, vectors: [[Double]]) {
-    guard let e = embedding(code) else { throw NLEmbedError.unavailable(code) }
-    lock.lock() // NLEmbedding is not documented as thread-safe
+    lock.lock()
     defer { lock.unlock() }
+    guard let e = embedding(code) else { throw NLEmbedError.unavailable(code) }
     let zero = [Double](repeating: 0, count: e.dimension)
     let vectors = texts.map { text -> [Double] in
       let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
