@@ -45,7 +45,18 @@ platforms must be re-checked when Phase 6 starts.
   Intelligence–capable iPhones with Apple Intelligence on and the model downloaded, in a
   supported language. The context window is small (4,096 tokens documented; iOS 26.4+
   reports the actual size). On older iOS versions the app still runs and says the model
-  needs iOS 26. Tool calling is not connected yet (M5).
+  needs iOS 26. Tool calling (M5) works through FoundationModels' own tool support. Tool
+  descriptions take room in that small context, so with many tools (several MCP servers) the
+  model has less room for the conversation; and a small model may not call a tool when it
+  could. Tools whose arguments it cannot generate (outside the structured-output subset) are
+  not offered to it.
+* **Tools from MCP servers (M5):** only servers reachable over HTTP (Streamable HTTP); servers
+  that run as a command (stdio) cannot be started from the iPhone or the browser. The browser
+  app can use a server only if the server allows it (CORS headers, tools-spec §9). REA's HTTP
+  mode has no authentication, so it stays bound to its own computer and the phone does not
+  connect to it across the network (D16).
+* **Tool calling with LM Studio:** off until switched on per server; whether it works depends on
+  the loaded model and on the server's support for OpenAI-style tool calls.
 * **Library on the iPhone (M4):** PDFs are read with PDFKit (text per page, title, author,
   date); password-protected PDFs are refused, not guessed at. Images (PNG, JPEG, HEIC, TIFF
   frames, GIF, WebP) and PDF pages with no text layer are read by Vision's text recognition on

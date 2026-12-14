@@ -60,8 +60,17 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   scopes. Each memory is used only where it applies, and you can add, edit, archive or
   forget any of them. Importing documents never creates memories.
 
-Not yet built: agents with tools, the dashboard, and on-device models other than Apple's
-(MLX). Text recognition (OCR) for images and scans works in the iPhone app, not in the
+* **Agents with tools** ([spec](contracts/tools-spec.md), M5): with a model that can call
+  tools (Apple's on-device model, the test provider, or a local server where you switch
+  *Tool calling* on), the Fortress lets the model use tools: the time, library and memory
+  search, proposing a memory for your review, forgetting one, and tools from MCP servers you
+  add (*Settings → Tool servers*, for example REA on your computer). The Fortress decides
+  every call, never the model: per personality you allow a tool, have it ask first, or block
+  it (*Personality → Tools*). Deleting, communicating, spending and running programs always
+  ask; a message that used library passages or outside tool results asks before every call.
+  Each call is shown in the conversation and recorded in the audit log.
+
+Not yet built: the dashboard, and on-device models other than Apple's (MLX). Text recognition (OCR) for images and scans works in the iPhone app, not in the
 browser. See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
@@ -129,8 +138,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 400 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 60 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 477 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 68 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

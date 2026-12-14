@@ -112,6 +112,24 @@ The checks (acceptance test T7 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md)):
 The model is small (Apple documents a context of about 4,096 tokens), so long conversations run out
 of room sooner than with LM Studio; the app then says the message is too long.
 
+## Tools and approvals (M5)
+
+Acceptance test T13 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md). Uses Apple's model (above).
+
+1. **Personality → Tools** lists what the core personality may use. *Current time* and the searches
+   are allowed; *Propose a memory* asks first; *Delete a memory* offers only *Ask first* or
+   *Don't allow*.
+2. In Command, write "Please remember that I like winter walks." If Apple's model decides to use the
+   tool, a card asks **Allow “Propose a memory”?** with the exact text. Tap **Allow once**: the memory
+   waits in **Memory** for your review. Tap **Don't allow** instead and nothing is saved. Whether the
+   small model calls a tool at all depends on the request; it may simply answer.
+3. Each call shows in the conversation as ⚙ with *ran* or *not allowed*; **Show result** opens what
+   came back. **Settings → Audit log** lists each call and each answer you gave.
+4. **Stop** while a card is waiting counts as *Don't allow*.
+
+With LM Studio (below), switch **Tool calling** on in the server's card if the loaded model supports
+tools (for example Qwen 2.5 or 3, Llama 3.1+); otherwise leave it off.
+
 ## Using LM Studio on your computer (optional)
 
 LM Studio is optional; the app works without it.

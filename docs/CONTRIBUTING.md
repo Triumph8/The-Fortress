@@ -39,6 +39,7 @@ packages/egress         the network gateway (policy check, audit, timeouts, stre
 packages/egress-web     the browser's fetch wired into egress: the only code allowed to name the network
 packages/egress-native  Expo's fetch wired into egress: the iPhone app's only network code (needs apps/mobile installed)
 packages/providers      test provider, OpenAI-compatible provider and embeddings (shared with the iPhone app)
+packages/mcp            MCP client (Streamable HTTP over egress) and MCP servers as tool sources (M5)
 packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EPUB; PDF via an injected reader)
 apps/web          React UI (Command, Library, Memory, Personality, Settings)
 apps/mobile       the iPhone app: Expo + React Native (Command, Library, Memory, Personality, Settings). Its own install, not a root workspace
@@ -58,7 +59,7 @@ docs/             architecture, decisions, platform limitations
 * **Network.** Only the platform wiring (`packages/egress-web`, later `egress-native`) may use
   `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource`. Everything else receives an `Egress`.
   The lint fails otherwise.
-* **Shared means platform-neutral.** `core`, `egress`, `providers` and `ingest` run unchanged in
+* **Shared means platform-neutral.** `core`, `egress`, `providers`, `mcp` and `ingest` run unchanged in
   the browser and on the iPhone: no DOM library, no React, React Native, Expo or Node imports.
   A new package needs a dependency rule in `scripts/check-architecture.mjs` before the lint passes.
 * **No silent fallback.** Never add code that tries a less local provider when a more

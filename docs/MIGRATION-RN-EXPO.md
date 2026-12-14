@@ -217,6 +217,16 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 * MCP client in TypeScript (`packages/mcp`, M5), using the **Streamable HTTP** transport over
   `Egress` (iOS cannot launch stdio servers). Each server is classified by locality from its
   URL, like providers, and is off until enabled.
+
+*As built (M5):* the orchestrator is in core (`ConversationService` with `ToolSource`s;
+contracts/tools-spec.md): built-in tools (time, library and memory search, propose a memory,
+forget a memory), grants per personality, the decision rules, approvals through the app, records
+and audit. Tool calling works with the test provider, with OpenAI-compatible servers when the
+person switches it on, and with Apple's model through a Swift `Tool` bridge that waits for
+JavaScript's answer (FMTools.swift). `packages/mcp` is a minimal client with no SDK
+dependency; servers are added in Settings → Tool servers, their tools fetched with "Check tools",
+and a tool's risk class can be changed there. `Egress.exchange` was added for MCP, sending only
+MCP's own extra headers. A server added as on still offers nothing until its tools are fetched.
 * Every MCP tool is registered with a **risk class** (ARCHITECTURE §7.1): `read`,
   `write-local`, `destructive`, `external-communication`, `purchase`, `system-sensitive`.
   Grants per agent; destructive and external actions always ask; calls are audited; tool
@@ -268,6 +278,7 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
 | T10 | The architecture lint covers the new packages (network APIs only in egress packages) |
 | T11 | Provisioning expiry is documented and the refresh procedure works |
 | T12 | Offline on the iPhone: import a PDF, a Word file and a photo of a page (OCR, marked with its confidence); search them; semantic search with the built-in embedding; an export saved through the share sheet imports again after a preview (added at M4) |
+| T13 | Tools on the iPhone with Apple's model: a call that writes asks with its exact arguments; Allow runs it, Don't allow and Stop do not; each call is shown and audited; Personality → Tools changes what the agent may do (added at M5) |
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
