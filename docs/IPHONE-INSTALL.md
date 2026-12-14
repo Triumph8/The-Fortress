@@ -63,6 +63,34 @@ and works offline.
    no network.
 4. Force-quit the app and open it again. The conversation is still there.
 
+## Apple's on-device model
+
+The app can use Apple Intelligence's own language model, which runs on the iPhone: what you send it
+stays on the phone, and it works in Airplane Mode. It needs:
+
+- an iPhone that supports Apple Intelligence (an iPhone 15 Pro does),
+- iOS 26 or later,
+- Apple Intelligence turned on in **Settings → Apple Intelligence & Siri**, with its model downloaded
+  (iOS downloads it after you turn it on; this can take a while on Wi-Fi),
+- a language Apple Intelligence supports.
+
+The checks (acceptance test T7 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md)):
+
+1. **Settings → This build → Apple on-device model** shows what iOS reports: "available" with its
+   context size, or why not (device not eligible, Apple Intelligence off, still downloading).
+2. In **Settings → AI providers**, tap **Add Apple on-device model**. It becomes the default if you
+   had none; otherwise tap **Make default**.
+3. Turn on **Airplane Mode** and send a message in Command. The reply should appear piece by piece.
+4. Send a longer request and tap **Stop** while it is replying. The reply so far is kept, marked as
+   stopped.
+5. In the provider's card, tap **Test structured output**. It asks the model for a small fixed
+   record (name, description, mood, rating, tags, outdoors) and shows it, already checked.
+6. If Apple's model is unavailable, the app says so and does not send your message to LM Studio
+   or anywhere else instead.
+
+The model is small (Apple documents a context of about 4,096 tokens), so long conversations run out
+of room sooner than with LM Studio; the app then says the message is too long.
+
 ## Using LM Studio on your computer (optional)
 
 LM Studio is optional; the app works without it.
@@ -85,21 +113,29 @@ LM Studio is optional; the app works without it.
 | "Developer Mode required" | Step 4: turn on Developer Mode and let the phone restart. |
 | The app won't open after a week | The 7-day signature ran out. Install again (step 6); your data is kept. |
 | Maximum number of apps / app IDs | A free Apple ID allows 3 sideloaded apps at a time and a few new app IDs a week. Remove another sideloaded app, or wait a few days. |
+| Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
 | The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |
 
 ## How the build is checked before you get it
 
-Each build runs two jobs on GitHub's macOS servers:
+Each build runs three jobs on GitHub's macOS servers:
 
 - **iPhone job:**
   - Compiles the app for iPhone with signing off.
   - Checks that the project asks for no entitlement a free Apple ID can't sign.
   - Checks that the app has the local-network permission text.
   - Checks that it is built for arm64, with Hermes bytecode and SQLite with FTS5 compiled in.
+  - Checks that Apple's model module is in the app and that FoundationModels is linked so the app
+    still opens on iOS versions without it.
 - **Simulator job:**
   - Starts the same app on an iOS Simulator and checks that it stays running.
   - Takes screenshots of Command and Settings → This build, and reads their text.
   - Checks the database the app created: all migrations, the FTS5 index and the default personality.
+  - Reads what Settings → This build says about Apple's model (GitHub's Macs have no Apple
+    Intelligence, so there it is "not available", and the app must keep running).
+- **Swift job:** builds the Swift half of Apple's model module on its own and runs its tests
+  (request reading, schema conversion, streaming pieces, errors, Stop, and a full request, which on
+  those Macs must end with "unavailable"). Real replies can only be checked on your iPhone.
 
 The screenshots are kept with the run as the **simulator-screenshots** artifact. A simulator is not
 your iPhone: the first install on the device is still the real test.

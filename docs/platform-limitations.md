@@ -36,17 +36,23 @@ platforms must be re-checked when Phase 6 starts.
   Firefox and Safari have not been tested. Safari's OPFS support for this driver needs
   checking before relying on it.
 
-## Native iPhone app (Phase 6+, not started)
+## iPhone app (React Native + Expo, decision D14; in progress)
 
-* No iOS code is compiled until a macOS build environment exists (decision D8).
-* **Apple Foundation Models** (iOS 26+) run only on Apple Intelligence–capable iPhones
-  with Apple Intelligence on and the model downloaded; the context window is small.
+* iOS code is compiled only on GitHub's macOS runners (decisions D8, D18), never on the
+  Windows laptop. GitHub's Macs have no Apple Intelligence, so real replies from Apple's
+  model are tested only on the iPhone.
+* **Apple Foundation Models** (iOS 26+, provider `apple-foundation`, M3) run only on Apple
+  Intelligence–capable iPhones with Apple Intelligence on and the model downloaded, in a
+  supported language. The context window is small (4,096 tokens documented; iOS 26.4+
+  reports the actual size). On older iOS versions the app still runs and says the model
+  needs iOS 26. Tool calling is not connected yet (M5).
 * **MLX Swift / llama.cpp**: limited by memory (a 3B 4-bit model needs about 2 GB),
   heat and app size. Models are downloaded only by explicit user action. Whether the
   increased-memory entitlement is available to sideloaded apps must be confirmed.
 * **Sideloading**: free Apple ID signing expires after 7 days and limits entitlements;
   a paid developer account lasts a year.
-* The iPhone app is a genuine SwiftUI app. It will not wrap this web prototype in a WebView.
+* The iPhone app is a native React Native app with Swift modules (D14). It does not wrap
+  this web prototype in a WebView.
 
 ## Development laptop (Windows)
 

@@ -266,7 +266,7 @@ vector checks this. The user can see which provider and model produced each repl
 | `mock`: deterministic, scripted, labelled "Test provider, not AI" | both | on-device | 1 (tests and demos) |
 | `openai-compatible` (LM Studio, llama.cpp server, Ollama /v1) | browser | local-network | 1 (dev, off by default) |
 | `remote` (hosted APIs, user-supplied key) | both | internet | 3, behind the cloud switch |
-| `apple-foundation` | iOS 26+ | on-device | 6–7 |
+| `apple-foundation` | iOS 26+ | on-device | M3 (built 2026-12-14; see MIGRATION-RN-EXPO.md) |
 | `mlx` / `llama-cpp` | iOS | on-device | 7 (investigation) |
 
 ### 4.5 On-device inference: platform facts and limitations (to re-verify at implementation)

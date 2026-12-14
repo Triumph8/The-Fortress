@@ -61,7 +61,8 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   forget any of them. Importing documents never creates memories.
 
 Not yet built: text recognition (OCR) for images and scans, agents with tools, the
-dashboard, the iPhone app beyond its first two screens, and on-device models. See
+dashboard, the iPhone app beyond its first two screens, and on-device models other than
+Apple's (MLX). See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
 
@@ -92,8 +93,15 @@ select them. `node scripts/make-samples.ts` rebuilds them.
 `apps/mobile` is the iPhone app (React Native + Expo SDK 58), using the same packages as the
 browser app. So far it has **Command** (threads, streaming replies, Stop) and **Settings**
 (network switches, the test provider, LM Studio on your network, the audit log), in the same
-ice-crystal look, with its database on the phone (expo-sqlite). The library, memory and
-personality screens, export and import come at M4.
+ice-crystal look, with its database on the phone (expo-sqlite).
+
+**Apple's on-device model (M3):** on an iPhone with Apple Intelligence and iOS 26+, Settings can add
+Apple Intelligence's own language model as a provider. It runs on the phone (nothing you send it
+leaves the device), streams replies, stops on Stop, and can fill in structured data (a JSON Schema
+subset). If it is unavailable the app says why and uses nothing else instead. It is a native Swift
+module (`apps/mobile/modules/fortress-foundation-models`).
+
+The library, memory and personality screens, export and import come at M4.
 
 **To install it on your iPhone:** GitHub's macOS servers compile it on every change (the "iPhone build"
 workflow). You download the unsigned app file from there and sign it on your PC with your own Apple ID
@@ -111,8 +119,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 344 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 14 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 395 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 26 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for layout and rules, and

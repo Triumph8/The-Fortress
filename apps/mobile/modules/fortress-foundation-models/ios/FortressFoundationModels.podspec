@@ -17,8 +17,9 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.weak_frameworks = 'FoundationModels'
 
-  # Core/ is plain Swift over FoundationModels, also built and tested on its own by Package.swift.
-  s.source_files = ['*.swift', 'Core/*.swift']
+  # Core/ is plain Swift over FoundationModels, also built and tested on its own by Package.swift
+  # (which, like Tests/, must stay out of the pod: name the files rather than *.swift).
+  s.source_files = ['FortressFoundationModelsModule.swift', 'Core/*.swift']
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule'

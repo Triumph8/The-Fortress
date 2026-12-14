@@ -36,13 +36,15 @@ interface GenerateRequest {
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   temperature?: number;
   maxOutputTokens?: number;
+  responseSchema?: ResponseSchema;     // structured output, §5 (added in M3)
 }
 
 type GenerateEvent =
   | { type: 'text'; delta: string }
+  | { type: 'structured'; value: unknown }   // §5 (added in M3)
   | { type: 'done'; finishReason: 'stop' | 'length' | 'cancelled'; model: string }
   | { type: 'error'; error: ProviderError };
-// Phase 5 adds { type: 'tool-call' } and Phase 3+ { type: 'structured' }.
+// M5 adds { type: 'tool-call' } with the tool bridge.
 
 interface ProviderError {
   code: 'unavailable' | 'context-overflow' | 'guardrail' | 'cancelled'
@@ -71,14 +73,17 @@ Swift task cancellation.
 6. Providers never fall back to other providers. Fallback is decided only by
    `core` (see policy-spec §4).
 
-## 3. Kinds in Phase 1
+## 3. Kinds
 
 | Kind | Locality | Notes |
 |---|---|---|
 | `mock` | on-device | Deterministic test provider. Its single model is `fortress-mock`, contextWindow 4096, streaming only. Its replies say they come from the test provider. **It is not AI.** |
-| `openai-compatible` | from endpoint | LM Studio, llama.cpp server, Ollama `/v1`. `GET {endpoint}/models`, `POST {endpoint}/chat/completions` with `stream: true`. Options: `default_model`, `context_window` (default 4096). Capabilities reported conservatively: streaming true, structuredOutput 'none', toolCalling false. |
+| `openai-compatible` | from endpoint | LM Studio, llama.cpp server, Ollama `/v1`. `GET {endpoint}/models`, `POST {endpoint}/chat/completions` with `stream: true`. Options: `default_model`, `context_window` (default 4096). Capabilities reported conservatively: streaming true, structuredOutput 'none', toolCalling false. Answers a structured request with `unsupported`. |
+| `apple-foundation` | on-device | Apple's on-device model (FoundationModels, iOS 26+), only in the iPhone app (elsewhere `buildProvider` gives null). One model, `apple-on-device`, context from iOS (`contextSize`, iOS 26.4+) or 4096. Capabilities: streaming true, structuredOutput 'guided', toolCalling false until M5, imageInput false. Unavailable reasons: `device-not-eligible` → unavailable, `apple-intelligence-off` → needs-user-action, `model-not-ready` → preparing, `ios-too-old` → unavailable. System messages become the session's instructions; earlier turns its transcript. Errors: context window → `context-overflow`; guardrail or refusal → `guardrail`; assets not ready or rate limited → `unavailable` (retryable); unsupported language or guide → `unsupported`; anything else → `internal`. Stop cancels the Swift task. |
 
 ## 4. Mock provider script
+
+The mock answers a structured request (§5) with `unsupported`.
 
 Given the last user message `m`, the reply is exactly:
 
@@ -89,3 +94,27 @@ Test provider (not AI). You said: "<m>"
 split into pieces at every space (each piece keeps its trailing space), one `text`
 event per piece, then `done` with `finishReason: 'stop'` and `model: 'fortress-mock'`.
 If `m` is exactly `/fail`, it yields `error` with code `internal` after the first piece.
+
+## 5. Structured output (M3)
+
+A caller that needs data rather than prose sets `responseSchema`. A provider whose models report
+`structuredOutput: 'none'` yields one `error` with code `unsupported`. Otherwise it yields exactly
+one `structured` event, whose `value` matches the schema, then `done`; or an `error`. No `text`
+events. The provider checks the value against the schema before yielding it (a mismatch is an
+`internal`, retryable error), so callers can trust its shape.
+
+`ResponseSchema` is a JSON Schema subset, the part Apple's guided generation can express, checked by
+`checkResponseSchema` in core:
+
+| type | keywords |
+|---|---|
+| `object` | `properties` (at least one; names `[A-Za-z_][A-Za-z0-9_]*`), `required`, `description` |
+| `string` | `enum` (non-empty, unique), `description` |
+| `integer`, `number` | `minimum`, `maximum`, `description` |
+| `boolean` | `description` |
+| `array` | `items`, `minItems`, `maxItems`, `description` |
+
+The top level is an object; nesting is at most 6 levels; any other keyword is refused. Objects never
+allow extra properties. An optional property may come back absent or `null`; `null` is removed
+before the value is returned. Property order is kept (the model writes properties in that order):
+the Apple provider sends it to Swift as `x-order` on each object.
