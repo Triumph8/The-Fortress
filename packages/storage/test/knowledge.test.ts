@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8 } from "fflate";
 import {
   buildBundle, ConversationService, DEFAULT_PERSONA, type EmbeddingProvider, initialCollectionId, INITIAL_COLLECTIONS,
-  KnowledgeService, MemoryService, parseBundle,
+  KnowledgeService, MemoryService, parseBundle, systemStatus,
 } from "@fortress/core";
 import { createExtractor } from "../../ingest/src/index.ts";
 import { makeDocx, makeEpub, makePdf, OLE_DOC_HEADER, PNG_1X1 } from "../../ingest/test/fixtures.ts";
@@ -445,5 +445,54 @@ describe("sample library", () => {
     expect(html.hits.map((h) => h.chunk.text).join(" ")).not.toContain("scripts are ignored"); // script content is not indexed
     const psalm = await knowledge.search("still waters", { collectionIds: [await id("Scripture and Theology")] }, 3);
     expect(psalm.hits[0]!.chunk.text).toContain("he leadeth me beside the still waters");
+  });
+});
+
+describe("system status (Dashboard, D9)", () => {
+  const provider = (enabled: boolean, availability: "available" | "unavailable") => ({
+    config: { id: "p", kind: "mock", display_name: "Test", endpoint: "", enabled, options: {}, created_at: "t", updated_at: "t" },
+    locality: "on-device", supported: true, status: { availability, models: [] },
+  });
+
+  it("counts what is stored, reports index health and the last export, and says what needs attention", async () => {
+    const { store, knowledge, id, clock } = await library({ embeddings: bagOfWords() });
+    const empty = await systemStatus({ store, knowledge, providers: async () => [], storage: { persistent: true }, clock });
+    expect(empty.attention.map((a) => a.text)).toEqual(["No model provider is switched on, so the Fortress cannot answer."]);
+    expect(empty.backup).toEqual({ lastExportAt: null, daysSince: null });
+
+    const c = await id("Literature and Fiction");
+    await knowledge.importFile(c, { name: "psalm.txt", bytes: SAMPLES.psalm });
+    await knowledge.importFile(c, { name: "page-photo.png", bytes: PNG_1X1 });
+    await knowledge.importFile(c, { name: "mixed.pdf", bytes: makePdf([["Readable page text."], []]) });
+    await knowledge.importFile(c, { name: "locked.epub", bytes: makeEpub([{ title: "x", paragraphs: ["y"] }], { title: "Locked", encrypted: true }) });
+    await new MemoryService(store, clock, ids(clock)).addStated("I prefer metric units", "preferences");
+    await store.setSetting("network.internet.enabled", true);
+    const s = await systemStatus({ store, knowledge, providers: async () => [provider(true, "unavailable")], storage: { persistent: false }, clock });
+    expect(s.stats).toMatchObject({
+      conversations: 0, memories: { confirmed: 1, pending: 0, archived: 0 }, collections: INITIAL_COLLECTIONS.length,
+      documents: { total: 4, indexed: 1, partial: 1, failed: 1, needs_ocr: 1 }, lastExport: null,
+    });
+    expect(s.stats.chunks).toBeGreaterThan(0);
+    expect(s.stats.keywordIndexed).toBe(s.stats.chunks);
+    expect(s.stats.originalsBytes).toBeGreaterThan(SAMPLES.psalm.length);
+    expect(s.stats.databaseBytes).toBeGreaterThan(0);
+    expect(s.semantic).toMatchObject({ available: true, indexed: s.stats.chunks });
+    expect(s.network).toEqual({ localNetwork: false, internet: true });
+    expect(s.attention.map((a) => [a.level, a.area])).toEqual([
+      ["warn", "storage"], ["warn", "providers"], ["warn", "library"], ["info", "library"], ["info", "library"], ["info", "backup"], ["info", "network"],
+    ]);
+    expect(s.attention[2]!.text).toBe("1 document could not be read.");
+
+    // An export is the backup; 40 days later it is called out.
+    await store.appendAudit({ id: "a1", at: new Date(clock.nowMs()).toISOString(), kind: "data", detail: { action: "export", counts: { documents: 4 } } });
+    await store.appendAudit({ id: "a2", at: new Date(clock.nowMs()).toISOString(), kind: "data", detail: { action: "export-collection" } });
+    const fresh = await systemStatus({ store, knowledge, providers: async () => [provider(true, "available")], storage: { persistent: true }, clock });
+    expect(fresh.backup.daysSince).toBe(0);
+    expect(fresh.stats.lastExport).toMatchObject({ detail: { action: "export", counts: { documents: 4 } } });
+    expect(fresh.attention.map((a) => a.area)).not.toContain("backup");
+    expect(fresh.attention.map((a) => a.area)).not.toContain("providers");
+    clock.set(clock.nowMs() + 40 * 86_400_000);
+    const late = await systemStatus({ store, knowledge, providers: async () => [provider(true, "available")], storage: { persistent: true }, clock });
+    expect(late.attention.find((a) => a.area === "backup")!.text).toBe("The last full export was 40 days ago.");
   });
 });

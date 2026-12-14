@@ -4,6 +4,7 @@ import { Ctx } from "./context.ts";
 import { Crystal } from "./Crystal.tsx";
 import type { Runtime } from "./runtime.ts";
 import { CommandView } from "./views/Command.tsx";
+import { DashboardView } from "./views/Dashboard.tsx";
 import { LibraryView } from "./views/Library.tsx";
 import { MemoryView } from "./views/Memory.tsx";
 import { PersonalityView } from "./views/Personality.tsx";
@@ -14,6 +15,7 @@ const ROUTES = {
   library: { title: "Library", sub: "Your reference documents, searched on this device", glyph: "▤" },
   memory: { title: "Memory", sub: "What the Fortress remembers about you, kept apart from the library", glyph: "◉" },
   personality: { title: "Personality", sub: "Identity, principles and agents, independent of any model", glyph: "✦" },
+  dashboard: { title: "Dashboard", sub: "How the Fortress is doing: models, network, storage and backup", glyph: "◎" },
   settings: { title: "Settings", sub: "Providers, network, your data and the audit log", glyph: "⚙" },
 } as const;
 type Route = keyof typeof ROUTES;
@@ -29,6 +31,7 @@ function View({ route }: { route: Route }) {
     case "library": return <section className="view"><LibraryView /></section>;
     case "memory": return <section className="view"><MemoryView /></section>;
     case "personality": return <section className="view"><PersonalityView /></section>;
+    case "dashboard": return <section className="view"><DashboardView /></section>;
     default: return <section className="view"><SettingsView /></section>;
   }
 }

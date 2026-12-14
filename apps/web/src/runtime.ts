@@ -8,6 +8,7 @@ import {
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, isoFromMs,
   KnowledgeService, MemoryService, type MergeStrategy, parseBundle, type ParseResult, PersonalityService, type ProviderConfig,
   type ProviderStatus, withDefaults, builtinTools, type McpServer, type ToolDefinition, type ToolSource,
+  systemStatus, type SystemStatus,
 } from "@fortress/core";
 import { createBrowserEgress } from "@fortress/egress-web";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
@@ -121,6 +122,11 @@ export class Runtime {
         : { availability: "unavailable", reason: "disabled", message: "Switched off.", models: [] };
       return { config, locality: provider.locality, supported: true, status };
     }));
+  }
+
+  /* Everything the Dashboard shows (D9). Checks the switched-on providers, like Settings does. */
+  async status(): Promise<SystemStatus> {
+    return systemStatus({ store: this.store, knowledge: this.knowledge, providers: () => this.providers(), storage: this.storage, clock: this.clock });
   }
 
   async saveProvider(p: Omit<ProviderConfig, "created_at" | "updated_at" | "id"> & { id?: string }) {

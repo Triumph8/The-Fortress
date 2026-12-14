@@ -73,7 +73,7 @@ read_screen() { # name, then text that must appear
 }
 sleep 25
 running || fail "the app is not running 25 s after launch (crashed?)"
-read_screen command "Command" "Library" "Settings"
+read_screen command "Command" "Library" "Dashboard" "Settings"
 xcrun simctl openurl "$udid" "fortress://library"
 sleep 8
 read_screen library "Search the library" "Collections"
@@ -83,6 +83,9 @@ read_screen memory "About memory" "Add a memory"
 xcrun simctl openurl "$udid" "fortress://personality"
 sleep 6
 read_screen personality "Active personality" "Personalities"
+xcrun simctl openurl "$udid" "fortress://dashboard"
+sleep 6
+read_screen dashboard "Needs attention" "Models"
 xcrun simctl openurl "$udid" "fortress://settings"
 sleep 8
 read_screen settings "Network" "Local network"

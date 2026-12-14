@@ -40,7 +40,7 @@ first: add a new entry that supersedes the old one, never edit history.
 
 ## D9. A Dashboard section in Phase 2
 **Decision:** add System Status in Phase 2: provider availability, network state, storage use, index health, last backup.
-**Status:** pending (Phase 2).
+**Status:** built in M6a (2026-12-14), in both apps. "Last backup" is the last full export the person made; the iPhone's own backups (D17) are outside the app's view.
 
 ## D10. Gamification reserved
 **Decision:** reserved with no implementation until the owner describes what it should do.
@@ -77,11 +77,12 @@ first: add a new entry that supersedes the old one, never edit history.
 **Implementation notes (M5, 2026-12-14; within the approved decision, told to the owner):** the browser app reaches REA through its own dev server on the same computer (`apps/web/dev/mcp-bridge.ts`), since REA's server does not let web pages call it; only the Fortress page's own requests pass. REA 7.1 offers 285 tools, so a tool server's tools are off for every personality until the owner turns them on (contracts/tools-spec.md §2).
 **Status:** approved with M5 and amended as above.
 
-## D17. iPhone backups and the database (proposed 2026-12-13)
+## D17. iPhone backups and the database (decided by the owner 2026-12-14: option a)
 **Context:** the iPhone app keeps its SQLite database in the app's private storage (expo-sqlite's default directory). iOS includes that storage in the phone's own backups (iCloud Backup, if the owner has it on, or an encrypted backup to a computer). The app itself sends nothing anywhere, but an iCloud backup is a copy that leaves the phone, and the rule is that cloud features are off by default.
 **Options:** (a) leave the iOS default: the database is in device backups, which protects against losing the phone; (b) exclude the database from backups by default, with a switch in Settings to include it; the only copies are then the phone and the owner's own exports (export arrives on the iPhone at M4). Excluding needs a few lines of native code (the "exclude from backup" file attribute), which can be added in M3 with the first native module.
 **Recommendation:** (b), so that nothing reaches iCloud without the owner switching it on.
-**Status:** proposed; until decided, the M2c build follows the iOS default (a), and Settings says so.
+**Decision (owner, 2026-12-14):** (a), "Include database in iPhone backups". The app keeps the iOS default and adds no native code for it. The owner's iPhone backup settings decide where copies go (iCloud Backup only if switched on there; to exclude the app, turn it off in iOS's iCloud Backup app list). Settings → Storage on the iPhone says this.
+**Status:** decided (a).
 
 ## D18. Compile the iPhone app on GitHub's macOS runners (taken 2026-12-14, within M2d)
 **Context:** the approved plan (MIGRATION-RN-EXPO.md, M2d) allows either Expo's EAS Build or GitHub Actions macOS to produce the unsigned `.ipa`. The repository is public, so GitHub's standard macOS runners cost nothing.

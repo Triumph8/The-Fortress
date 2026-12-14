@@ -60,6 +60,9 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   scopes. Each memory is used only where it applies, and you can add, edit, archive or
   forget any of them. Importing documents never creates memories.
 
+* **Dashboard** (M6): models and whether they are available, the network switches, storage, the
+  library's indexes, the last export, and what needs your attention, on one screen.
+
 * **Agents with tools** ([spec](contracts/tools-spec.md), M5): with a model that can call
   tools (Apple's on-device model, the test provider, or a local server where you switch
   *Tool calling* on), the Fortress lets the model use tools: the time, library and memory
@@ -138,8 +141,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 482 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 68 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 486 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 70 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

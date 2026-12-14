@@ -79,8 +79,8 @@ platforms must be re-checked when Phase 6 starts.
   app itself reaches no server. Links in replies are shown with their address but not opened by
   the app; copy them if you want to visit them.
 * **iPhone backups:** the app's database is in its private storage, which iOS backups (iCloud or
-  a computer) include unless you exclude the app in the backup settings. Whether the app should
-  exclude itself is decision D17, awaiting the owner.
+  a computer) include unless you exclude the app in the backup settings. The owner chose to keep
+  it that way (decision D17), so a lost phone does not lose the Fortress's data.
 * **MLX Swift / llama.cpp**: limited by memory (a 3B 4-bit model needs about 2 GB),
   heat and app size. Models are downloaded only by explicit user action. Whether the
   increased-memory entitlement is available to sideloaded apps must be confirmed.

@@ -18,6 +18,7 @@ export * from "./retrieval.ts";
 export * from "./knowledge.ts";
 export * from "./tools.ts";
 export * from "./tools-builtin.ts";
+export * from "./status.ts";
 
 export const APP_VERSION = "0.4.0";
 export * from "./legacy.ts";

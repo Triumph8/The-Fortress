@@ -4,7 +4,7 @@ import {
   type AuditEvent, BUNDLE_TABLES, type BundleData, type BundleTable, type Chunk, checkSetting, type Collection, type Conversation,
   type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, emptyBundleData, type FortressStore, type ImportCounts, type KnownIds,
   type LibraryDocument, type McpServer, type Memory, type MergeStrategy, type Message, type Personality, type PersonalityVersion, type ProviderConfig,
-  type RetrievalEvent, type SearchFilter, type Settings, type SourceNote, type ToolGrant,
+  type RetrievalEvent, type SearchFilter, type Settings, type SourceNote, type StoreStats, type ToolGrant,
 } from "@fortress/core";
 import type { Row, SqlDriver, SqlParam, Statement } from "./driver.ts";
 
@@ -410,6 +410,42 @@ export class SqliteStore implements FortressStore {
       ? await this.db.query("SELECT COUNT(*) AS n FROM chunks_fts f JOIN chunks c ON c.rowid = f.rowid WHERE c.document_id = ?", [documentId])
       : await this.db.query("SELECT COUNT(*) AS n FROM chunks_fts");
     return Number(r?.n ?? 0);
+  }
+
+  async stats(): Promise<StoreStats> {
+    const n = async (sql: string) => Number((await this.db.query(sql))[0]?.n ?? 0);
+    const docs = await this.db.query("SELECT status, COUNT(*) AS n FROM documents GROUP BY status");
+    const byStatus = (s: string) => Number(docs.find((r) => r.status === s)?.n ?? 0);
+    const mem = await this.db.query("SELECT status, review_status, COUNT(*) AS n FROM memories GROUP BY status, review_status");
+    const memCount = (f: (r: Record<string, unknown>) => boolean) => mem.filter(f).reduce((a, r) => a + Number(r.n), 0);
+    let databaseBytes: number | null = null;
+    try {
+      const [pc] = await this.db.query("PRAGMA page_count");
+      const [ps] = await this.db.query("PRAGMA page_size");
+      const pages = Number(pc?.page_count), size = Number(ps?.page_size);
+      if (Number.isFinite(pages) && Number.isFinite(size)) databaseBytes = pages * size;
+    } catch {
+      databaseBytes = null;
+    }
+    const [exp] = await this.db.query(
+      "SELECT at, detail FROM audit_events WHERE kind = 'data' AND json_extract(detail, '$.action') = 'export' ORDER BY at DESC, id DESC LIMIT 1",
+    );
+    return {
+      conversations: await n("SELECT COUNT(*) AS n FROM conversations"),
+      messages: await n("SELECT COUNT(*) AS n FROM messages"),
+      memories: {
+        confirmed: memCount((r) => r.status === "active" && r.review_status === "confirmed"),
+        pending: memCount((r) => r.status === "active" && r.review_status === "pending"),
+        archived: memCount((r) => r.status === "archived"),
+      },
+      collections: await n("SELECT COUNT(*) AS n FROM collections"),
+      documents: { total: docs.reduce((a, r) => a + Number(r.n), 0), indexed: byStatus("indexed"), partial: byStatus("partial"), failed: byStatus("failed"), needs_ocr: byStatus("needs_ocr") },
+      chunks: await n("SELECT COUNT(*) AS n FROM chunks"),
+      keywordIndexed: await this.keywordIndexCount(),
+      originalsBytes: await n("SELECT COALESCE(SUM(length(bytes)), 0) AS n FROM document_files"),
+      databaseBytes,
+      lastExport: exp ? { at: String(exp.at), detail: json<Record<string, unknown>>(exp.detail, {}) } : null,
+    };
   }
 
   /* ---------------------------------------------------------- retrieval and notes */

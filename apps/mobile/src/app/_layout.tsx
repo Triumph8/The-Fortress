@@ -13,7 +13,7 @@ import { Crystal } from "../ui/Crystal.tsx";
 import { Muted, Notice, Sky } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
-const GLYPH: Record<string, string> = { index: "◇", library: "▤", memory: "✦", personality: "◈", settings: "⚙" };
+const GLYPH: Record<string, string> = { index: "◇", library: "▤", memory: "✦", personality: "◈", dashboard: "◎", settings: "⚙" };
 
 export default function Layout() {
   const [runtime, setRuntime] = useState<Runtime | null>(null);
@@ -50,7 +50,8 @@ export default function Layout() {
               tabBarActiveTintColor: "#0d4f8f",
               tabBarInactiveTintColor: color.muted,
               tabBarStyle: { backgroundColor: "rgba(255,255,255,0.95)", borderTopColor: color.line },
-              tabBarLabelStyle: { ...font.label, fontSize: 10 },
+              // Six tabs on a 393-point screen: plain case and tight spacing so "Personality" fits.
+              tabBarLabelStyle: { fontSize: 10, fontWeight: "600", letterSpacing: 0.2 },
               tabBarIcon: ({ color: tint }) => <Text style={{ color: tint, fontSize: 18 }}>{GLYPH[route.name] ?? "·"}</Text>,
             })}
           >
@@ -58,6 +59,7 @@ export default function Layout() {
             <Tabs.Screen name="library" options={{ title: "Library" }} />
             <Tabs.Screen name="memory" options={{ title: "Memory" }} />
             <Tabs.Screen name="personality" options={{ title: "Personality" }} />
+            <Tabs.Screen name="dashboard" options={{ title: "Dashboard" }} />
             <Tabs.Screen name="settings" options={{ title: "Settings" }} />
           </Tabs>
         </Sky>

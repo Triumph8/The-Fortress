@@ -226,7 +226,8 @@ person switches it on, and with Apple's model through a Swift `Tool` bridge that
 JavaScript's answer (FMTools.swift). `packages/mcp` is a minimal client with no SDK
 dependency; servers are added in Settings → Tool servers, their tools fetched with "Check tools",
 and a tool's risk class can be changed there. `Egress.exchange` was added for MCP, sending only
-MCP's own extra headers. A server added as on still offers nothing until its tools are fetched.
+MCP's own extra headers. A server added as on still offers nothing until its tools are fetched,
+and each of its tools stays off for every personality until the person turns it on.
 * Every MCP tool is registered with a **risk class** (ARCHITECTURE §7.1): `read`,
   `write-local`, `destructive`, `external-communication`, `purchase`, `system-sensitive`.
   Grants per agent; destructive and external actions always ask; calls are audited; tool
@@ -330,7 +331,7 @@ MCP's own extra headers. A server added as on still offers nothing until its too
    servers such as LM Studio) and a local-network usage description; `expo-sqlite` built with FTS5.
    *Not yet verified, needs the device (M2d):* that the app starts on iOS, the storage suite on the
    real expo-sqlite, FTS5 present, whether Hermes has `TextDecoder`, streaming from LM Studio over
-   Wi-Fi, and the local-network permission prompt. *Open decision:* D17 (device backups).
+   Wi-Fi, and the local-network permission prompt. D17 (device backups): decided 2026-12-14, the database stays in iPhone backups.
 5. **M2d: first build and sideload.** EAS (or GitHub Actions macOS) unsigned `.ipa` →
    AltStore/Sideloadly with a free Apple ID → installs and runs offline. Document the 7-day refresh.
    **Built (2026-12-14), install pending:** compiled on GitHub's macOS runners rather than EAS
@@ -381,5 +382,11 @@ MCP's own extra headers. A server added as on still offers nothing until its too
    * *Still needs the iPhone (T7):* a streamed reply, Stop, and the structured-output test on an
      iPhone 15 Pro with Apple Intelligence on; the unavailable reasons as they appear on a real device.
 7. **M4 onward** as in §11, each step with its own tests and commit.
+8. **M6a: Dashboard (D9). Done (2026-12-14):** a Dashboard screen in both apps, from one shared
+   `systemStatus()` in core and a counting query in the shared store (`stats()`): models and
+   whether they are available, the network switches, tool servers, storage (database and original
+   files sizes, counts), library index health (documents by status, keyword and semantic index
+   coverage), the last full export, and a short list of what needs attention. It reads only and
+   checks providers the way Settings does. The Simulator check opens it.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

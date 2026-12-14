@@ -9,6 +9,7 @@ import {
   isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
   PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
   builtinTools, type McpServer, type ToolDefinition, type ToolSource,
+  systemStatus, type SystemStatus,
 } from "@fortress/core";
 import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
@@ -271,6 +272,11 @@ export class Runtime {
     await this.store.wipe();
     await this.audit("data", { action: "wipe" });
     await this.init();
+  }
+
+  /* Everything the Dashboard shows (D9). Checks the switched-on providers, like Settings does. */
+  async status(): Promise<SystemStatus> {
+    return systemStatus({ store: this.store, knowledge: this.knowledge, providers: () => this.providers(), storage: this.storage, clock: this.clock });
   }
 
   async saveProvider(p: Omit<ProviderConfig, "created_at" | "updated_at" | "id"> & { id?: string }) {

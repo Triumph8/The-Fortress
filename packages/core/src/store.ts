@@ -12,6 +12,20 @@ export const DEFAULT_CONVERSATION_SETTINGS: Omit<ConversationSettings, "conversa
   agent_id: null, project: "", knowledge_mode: "off", collection_ids: [],
 };
 
+/* What is stored, counted. `databaseBytes` is null where the engine cannot tell. */
+export interface StoreStats {
+  conversations: number;
+  messages: number;
+  memories: { confirmed: number; pending: number; archived: number };
+  collections: number;
+  documents: { total: number; indexed: number; partial: number; failed: number; needs_ocr: number };
+  chunks: number;
+  keywordIndexed: number;
+  originalsBytes: number;
+  databaseBytes: number | null;
+  lastExport: { at: string; detail: Record<string, unknown> } | null; // the newest full export (audit log)
+}
+
 export interface FortressStore extends MemoryRepository, PersonalityRepository, KnowledgeRepository {
   listConversations(): Promise<Conversation[]>; // newest updated first
   getConversation(id: string): Promise<Conversation | null>;
@@ -51,4 +65,6 @@ export interface FortressStore extends MemoryRepository, PersonalityRepository, 
   knownIds(): Promise<KnownIds>;
   importData(data: BundleData, strategy: MergeStrategy): Promise<ImportCounts>; // one transaction
   wipe(): Promise<void>; // delete all user data (keeps the schema)
+
+  stats(): Promise<StoreStats>; // counts for the Dashboard (status.ts); cheap COUNT queries only
 }
