@@ -169,3 +169,69 @@ describe("MockProvider /tool (tools-spec §6)", () => {
     expect(plain.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe('Test provider (not AI). You said: "/tool current_time"');
   });
 });
+
+describe("openai-compatible tool calling (tools-spec §6)", () => {
+  const local = () => egressWith({ "network.local_network.enabled": true });
+  const defs = [{ name: "memory_search", description: "Search memories.", parameters: { type: "object", properties: { query: { type: "string" } } } }];
+  const channel = (answer: (c: { id: string; name: string; arguments: unknown }) => { ok: boolean; content: string }) => {
+    const calls: { id: string; name: string; arguments: unknown }[] = [];
+    return { calls, tools: { definitions: defs, call: async (c: { id: string; name: string; arguments: unknown }) => (calls.push(c), answer(c)) } };
+  };
+  type Body = { messages: Record<string, unknown>[]; tools?: { type: string; function: { name: string } }[] };
+  const bodies = () => stub!.requests.filter((r) => r.url.startsWith("/v1/chat/completions")).map((r) => r.body as Body);
+
+  it("is off unless switched on: no tools are sent and capabilities say so", async () => {
+    stub = await startStub();
+    const p = new OpenAICompatibleProvider(config(stub.endpoint), local());
+    expect((await p.discover()).models[0]!.capabilities.toolCalling).toBe(false);
+    const ch = channel(() => ({ ok: true, content: "x" }));
+    await collect(p.generate({ model: "qwen-test", messages: [{ role: "user", content: "Hi" }], tools: ch.tools }, never));
+    expect(bodies()[0]!.tools).toBeUndefined();
+    expect(ch.calls).toEqual([]);
+  });
+
+  it("relays a call split across chunks, sends the result back and streams the answer", async () => {
+    stub = await startStub({
+      rounds: [
+        { pieces: ["Checking."], toolCalls: [{ id: "c1", name: "memory_search", arguments: '{"query": "bees"}' }] },
+        { pieces: ["You keep", " bees."] },
+      ],
+    });
+    const p = new OpenAICompatibleProvider(config(stub.endpoint, { tool_calling: true }), local());
+    expect((await p.discover()).models[0]!.capabilities.toolCalling).toBe(true);
+    const ch = channel(() => ({ ok: true, content: "[m1] Keeps bees." }));
+    const evs = await collect(p.generate({ model: "qwen-test", messages: [{ role: "user", content: "What do I keep?" }], tools: ch.tools }, never));
+    expect(ch.calls).toEqual([{ id: "c1", name: "memory_search", arguments: { query: "bees" } }]);
+    expect(evs.filter((e) => e.type === "tool-call" || e.type === "tool-result")).toEqual([
+      { type: "tool-call", id: "c1", name: "memory_search", arguments: { query: "bees" } },
+      { type: "tool-result", id: "c1", ok: true },
+    ]);
+    expect(text(evs).join("")).toBe("Checking.\n\nYou keep bees.");
+    expect(evs.at(-1)).toEqual({ type: "done", finishReason: "stop", model: "qwen-test" });
+    const [first, second] = bodies();
+    expect(first!.tools).toEqual([{ type: "function", function: { name: "memory_search", description: "Search memories.", parameters: defs[0]!.parameters } }]);
+    expect(second!.messages.slice(1)).toEqual([
+      { role: "assistant", content: "Checking.", tool_calls: [{ id: "c1", type: "function", function: { name: "memory_search", arguments: '{"query": "bees"}' } }] },
+      { role: "tool", tool_call_id: "c1", content: "[m1] Keeps bees." },
+    ]);
+  });
+
+  it("passes arguments that are not JSON on as text, and names calls the server left unnamed", async () => {
+    stub = await startStub({ rounds: [{ toolCalls: [{ name: "memory_search", arguments: "query=bees" }] }, { pieces: ["Done."] }] });
+    const p = new OpenAICompatibleProvider(config(stub.endpoint, { tool_calling: true }), local());
+    const ch = channel(() => ({ ok: false, content: "Arguments must be a JSON object." }));
+    await collect(p.generate({ model: "qwen-test", messages: [{ role: "user", content: "x" }], tools: ch.tools }, never));
+    expect(ch.calls).toEqual([{ id: "call-1-1", name: "memory_search", arguments: "query=bees" }]);
+  });
+
+  it("stops offering tools after the round limit, so a model that keeps calling still ends", async () => {
+    stub = await startStub({ rounds: [{ toolCalls: [{ id: "c", name: "memory_search", arguments: "{}" }] }] });
+    const p = new OpenAICompatibleProvider(config(stub.endpoint, { tool_calling: true }), local());
+    const ch = channel(() => ({ ok: false, content: "Tool limit reached for this message." }));
+    const evs = await collect(p.generate({ model: "qwen-test", messages: [{ role: "user", content: "x" }], tools: ch.tools }, never));
+    expect(ch.calls).toHaveLength(10);
+    expect(bodies()).toHaveLength(11);
+    expect(bodies()[10]!.tools).toBeUndefined();
+    expect(evs.at(-1)).toMatchObject({ type: "done", finishReason: "stop" });
+  });
+});

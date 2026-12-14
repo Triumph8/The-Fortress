@@ -1,6 +1,7 @@
 // Runs requests on Apple's on-device model and reports each as events (FoundationModelsEvent in
 // packages/providers/src/apple-foundation.ts): text deltas or one structured reply, then exactly one
-// "done" or "error". Never touches the network; the model runs on the device.
+// "done" or "error". With tools, also "tool-call" events, each waiting for toolResult (FMTools.swift).
+// Never touches the network; the model runs on the device.
 
 import Foundation
 #if canImport(FoundationModels)
@@ -77,10 +78,13 @@ public enum FMErrors {
 @available(iOS 26.0, macOS 26.0, *)
 public enum FMSession {
   /// A session that already holds the instructions and the earlier turns; the prompt is sent next.
-  public static func make(_ turns: FMTurns, model: SystemLanguageModel) -> LanguageModelSession {
+  public static func make(_ turns: FMTurns, model: SystemLanguageModel, tools: [FMBridgeTool] = []) -> LanguageModelSession {
     var entries: [Transcript.Entry] = []
-    if let instructions = turns.instructions {
-      entries.append(.instructions(Transcript.Instructions(segments: [text(instructions)], toolDefinitions: [])))
+    // The model learns of the tools from the instructions entry; the session runs them.
+    let definitions = tools.map { Transcript.ToolDefinition(tool: $0) }
+    if turns.instructions != nil || !definitions.isEmpty {
+      let segments = turns.instructions.map { [text($0)] } ?? []
+      entries.append(.instructions(Transcript.Instructions(segments: segments, toolDefinitions: definitions)))
     }
     for turn in turns.history {
       switch turn {
@@ -90,7 +94,7 @@ public enum FMSession {
         entries.append(.response(Transcript.Response(assetIDs: [], segments: [text(content)])))
       }
     }
-    return LanguageModelSession(model: model, tools: [], transcript: Transcript(entries: entries))
+    return LanguageModelSession(model: model, tools: tools, transcript: Transcript(entries: entries))
   }
 
   static func text(_ content: String) -> Transcript.Segment {
@@ -104,6 +108,8 @@ public final class FMRunner: @unchecked Sendable {
   private let lock = NSLock()
   private var tasks: [String: Task<Void, Never>] = [:]
   private let model: SystemLanguageModel
+  /// Tool calls waiting for JavaScript, across all requests (call ids are unique).
+  public let calls = FMToolCalls()
 
   public init(model: SystemLanguageModel = .default) {
     self.model = model
@@ -114,9 +120,10 @@ public final class FMRunner: @unchecked Sendable {
   /// Starts a request; `emit` receives its events (each with "id") from a background task.
   public func start(id: String, json: String, emit: @escaping @Sendable (FMEvent) -> Void) {
     let model = self.model
+    let calls = self.calls
     lock.withLock {
       tasks[id] = Task { [weak self] in
-        await FMRunner.run(json: json, model: model) { event in
+        await FMRunner.run(json: json, model: model, calls: calls) { event in
           var e = event
           e["id"] = id
           emit(e)
@@ -131,19 +138,32 @@ public final class FMRunner: @unchecked Sendable {
     task?.cancel()
   }
 
+  /// JavaScript's answer to a "tool-call" event.
+  public func toolResult(callId: String, output: String) {
+    calls.answer(callId, output)
+  }
+
   private func finished(_ id: String) {
     lock.withLock { _ = tasks.removeValue(forKey: id) }
   }
 
   /// One request from start to its single terminal event.
-  public static func run(json: String, model: SystemLanguageModel, emit: (FMEvent) -> Void) async {
+  public static func run(json: String, model: SystemLanguageModel, calls: FMToolCalls = FMToolCalls(), emit: @escaping @Sendable (FMEvent) -> Void) async {
     do {
       let request = try FMRequest.decode(json)
       let turns = try FMTurns.from(request.messages)
       if case .unavailable(let reason) = model.availability {
         throw FMProblem(code: "unavailable", message: "Apple's on-device model is not available (\(FMStatus.reason(reason))).")
       }
-      let session = FMSession.make(turns, model: model)
+      // Each call goes to JavaScript as an event and waits for its answer.
+      let made = FMBridgeTool.make(request.tools ?? []) { name, arguments in
+        let callId = UUID().uuidString
+        return await calls.wait(callId) {
+          emit(["type": "tool-call", "callId": callId, "name": name, "arguments": arguments])
+        }
+      }
+      if !made.skipped.isEmpty { emit(["type": "tools-skipped", "names": made.skipped]) }
+      let session = FMSession.make(turns, model: model, tools: made.tools)
       let options = GenerationOptions(sampling: nil, temperature: request.temperature, maximumResponseTokens: request.maxOutputTokens)
       if let schema = request.schema {
         let generationSchema = try FMSchema.make(schema)

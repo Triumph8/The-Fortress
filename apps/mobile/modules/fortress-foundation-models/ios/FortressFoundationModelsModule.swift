@@ -1,5 +1,5 @@
 // The Expo module JavaScript calls (apps/mobile/src/foundation-models.ts): status, start, cancel,
-// and "onEvent" for each request's events. The work is in Core/; this file only bridges.
+// toolResult (the answer to a "tool-call" event), and "onEvent" for each request's events. The work is in Core/; this file only bridges.
 // FoundationModels is weak-linked, so on iOS before 26 every call reports that it needs iOS 26.
 
 import ExpoModulesCore
@@ -44,6 +44,14 @@ public final class FortressFoundationModelsModule: Module {
       #if canImport(FoundationModels)
       if #available(iOS 26.0, *) {
         (self.runnerBox as? FMRunner)?.cancel(id: id)
+      }
+      #endif
+    }
+
+    Function("toolResult") { (callId: String, output: String) in
+      #if canImport(FoundationModels)
+      if #available(iOS 26.0, *) {
+        (self.runnerBox as? FMRunner)?.toolResult(callId: callId, output: output)
       }
       #endif
     }

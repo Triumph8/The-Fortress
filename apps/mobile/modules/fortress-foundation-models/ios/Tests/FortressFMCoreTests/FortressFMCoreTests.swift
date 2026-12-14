@@ -171,3 +171,66 @@ final class EventBox: @unchecked Sendable {
   func add(_ e: [String: Any]) { lock.withLock { list.append(e) } }
   var events: [[String: Any]] { lock.withLock { list } }
 }
+
+/// Tool calls wait in FMToolCalls until JavaScript answers (FMTools.swift).
+final class ToolTests: XCTestCase {
+  func testDecodesTheToolsJavaScriptSends() throws {
+    let r = try FMRequest.decode(#"{"messages":[{"role":"user","content":"Hi"}],"tools":[{"name":"current_time","description":"The time.","parameters":{"type":"object","properties":{}}}]}"#)
+    XCTAssertEqual(r.tools, [FMToolSpec(name: "current_time", description: "The time.", parameters: .object(["type": .string("object"), "properties": .object([:])]))])
+    XCTAssertNil(try FMRequest.decode(#"{"messages":[]}"#).tools)
+  }
+
+  func testACallWaitsForItsAnswer() async {
+    let calls = FMToolCalls()
+    let sent = expectation(description: "sent")
+    async let output = calls.wait("c1") { sent.fulfill() }
+    await fulfillment(of: [sent], timeout: 5)
+    XCTAssertEqual(calls.count, 1)
+    calls.answer("unknown", "ignored")
+    calls.answer("c1", "12:00")
+    let result = await output
+    XCTAssertEqual(result, "12:00")
+    XCTAssertEqual(calls.count, 0)
+  }
+
+  func testStoppingAnswersTheWaitingCall() async {
+    let calls = FMToolCalls()
+    let sent = expectation(description: "sent")
+    let task = Task { await calls.wait("c2") { sent.fulfill() } }
+    await fulfillment(of: [sent], timeout: 5)
+    task.cancel()
+    let result = await task.value
+    XCTAssertEqual(result, FMToolCalls.stopped)
+    XCTAssertEqual(calls.count, 0)
+  }
+
+  func testStoppedBeforeWaitingNeverSends() async {
+    let calls = FMToolCalls()
+    let task = Task { () -> (String, Bool) in
+      withUnsafeCurrentTask { $0?.cancel() }
+      var sent = false
+      let r = await calls.wait("c3") { sent = true }
+      return (r, sent)
+    }
+    let (result, sent) = await task.value
+    XCTAssertEqual(result, FMToolCalls.stopped)
+    XCTAssertFalse(sent)
+  }
+
+  func testToolArgumentsBuildSchemasAndOddOnesAreLeftOut() throws {
+    guard #available(macOS 26.0, *) else { throw XCTSkip("needs macOS 26") }
+    let none = FMToolSpec(name: "current_time", description: "The time.", parameters: .object(["type": .string("object"), "properties": .object([:])]))
+    let query = FMToolSpec(name: "memory_search", description: "Search.", parameters: .object([
+      "type": .string("object"), "required": .array([.string("query")]),
+      "properties": .object(["query": .object(["type": .string("string")])]),
+    ]))
+    let odd = FMToolSpec(name: "odd", description: "Odd.", parameters: .object(["type": .string("null")]))
+    let made = FMBridgeTool.make([none, query, odd]) { _, _ in "" }
+    XCTAssertEqual(made.tools.map(\.name), ["current_time", "memory_search"])
+    XCTAssertEqual(made.skipped, ["odd"])
+    // The model is told of the tools in the session's instructions.
+    let session = FMSession.make(try FMTurns.from([FMMessage(role: "user", content: "Hi")]), model: .default, tools: made.tools)
+    guard case .instructions(let instructions)? = session.transcript.first else { return XCTFail("no instructions entry") }
+    XCTAssertEqual(instructions.toolDefinitions.map(\.name), ["current_time", "memory_search"])
+  }
+}

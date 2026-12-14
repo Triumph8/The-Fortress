@@ -101,9 +101,23 @@ never decide permissions or run tools themselves: `call` is the orchestrator.
   once and replies `Test provider (not AI). <name> returned: "<first 200 characters>"`, or, when
   the result is an error, `… <name> failed: "<…>"`. It is not AI and never calls tools otherwise.
 * `openai-compatible`: tool calling only when the provider config option `tool_calling` is true
-  (the user says the loaded model supports it); OpenAI `tools` / `tool_calls` format.
-* `apple-foundation`: tools through FoundationModels' `Tool` protocol in the native module. Tools
-  whose parameters are outside the subset of provider-spec §5 are left out.
+  (the user switches it on in Settings when the loaded model supports it; capabilities report it).
+  OpenAI format: `tools: [{type: "function", function: {name, description, parameters}}]`; the
+  streamed `delta.tool_calls` are joined by `index` (arguments arrive as pieces of a JSON string).
+  After the calls it sends the assistant message with `tool_calls` and one `{role: "tool",
+  tool_call_id, content}` per call, and asks again, at most 10 requests per reply; the last request
+  offers no tools, so the model must answer in text. Arguments that are not JSON are passed to
+  `call` as the raw string (the orchestrator refuses them with a message the model can act on).
+  Text the model wrote before a call stays in the reply, followed by a blank line.
+* `apple-foundation`: the request to the native module carries `tools: ToolSpec[]`, only those
+  whose parameters are an object with no properties or fit the subset of provider-spec §5 (others
+  are left out; Swift also leaves out any it cannot build and reports `tools-skipped`). Swift wraps
+  each as a FoundationModels `Tool` (`Arguments = GeneratedContent`, `Output = String`), lists them
+  in the session's instructions entry, and when the model calls one sends
+  `{type: "tool-call", callId, name, arguments}` (arguments as JSON) and waits. JavaScript hands it
+  to `call` and answers with the module's `toolResult(callId, output)`. Stop answers a waiting call
+  with "Stopped by the user before this tool ran." so the session ends. Not offered with a
+  structured-output request.
 
 ## 7. Built-in tools
 

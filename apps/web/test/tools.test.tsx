@@ -65,3 +65,16 @@ describe("Tools (browser app)", () => {
     expect([...forget.options].map((o) => o.value)).toEqual(["ask", "deny"]);
   });
 });
+
+describe("Tool calling switch for a model server", () => {
+  it("is off for a new server and saves the option when switched on", async () => {
+    const { runtime, store } = await mountApp({ hash: "#settings" });
+    await runtime.saveProvider({ kind: "openai-compatible", display_name: "LM Studio", endpoint: "http://localhost:1234/v1", enabled: true, options: { context_window: 4096 } });
+    fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+    const card = await screen.findByRole("article", { name: "LM Studio" });
+    const box = within(card).getByRole("checkbox", { name: /Tool calling/ }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(async () => expect((await store.listProviderConfigs())[0]!.options).toEqual({ context_window: 4096, tool_calling: true }));
+  });
+});

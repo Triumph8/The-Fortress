@@ -2,11 +2,15 @@
    This file is platform-neutral: it talks to a `FoundationModelsBridge`, which the iPhone app
    implements over its native module (apps/mobile/modules/fortress-foundation-models) and tests
    implement with a script. The model runs in-process on the phone, so the provider is on-device
-   and never touches the network gateway. */
+   and never touches the network gateway.
+
+   Tools (contracts/tools-spec.md §6): the tools whose arguments fit Apple's generation schema go
+   with the request. When the model calls one, the native side sends "tool-call" and waits; this
+   provider hands the call to the orchestrator and sends its answer back with toolResult. */
 
 import {
   type CancelSignal, checkResponseSchema, checkStructuredValue, type GenerateEvent, type GenerateRequest, type ModelInfo,
-  type ModelProvider, providerError, type ProviderErrorCode, type ProviderStatus, type ResponseSchema,
+  type ModelProvider, providerError, type ProviderErrorCode, type ProviderStatus, type ResponseSchema, type ToolSpec,
 } from "@fortress/core";
 
 export const APPLE_MODEL = "apple-on-device";
@@ -24,6 +28,8 @@ export interface FoundationModelsStatus {
 export type FoundationModelsEvent =
   | { type: "text"; delta: string }
   | { type: "structured"; json: string }
+  | { type: "tool-call"; callId: string; name: string; arguments: string }
+  | { type: "tools-skipped"; names: string[] }
   | { type: "done"; finishReason: "stop" | "cancelled" }
   | { type: "error"; code: string; retryable: boolean; message: string };
 
@@ -34,12 +40,13 @@ export interface FoundationModelsRequest {
   temperature?: number;
   maxOutputTokens?: number;
   schema?: unknown;
+  tools?: ToolSpec[];
 }
 
 export interface FoundationModelsBridge {
   status(): Promise<FoundationModelsStatus>;
   /* Starts one request; events for it go to `onEvent` until a `done` or `error`. */
-  run(request: FoundationModelsRequest, onEvent: (e: FoundationModelsEvent) => void): { cancel(): void };
+  run(request: FoundationModelsRequest, onEvent: (e: FoundationModelsEvent) => void): { cancel(): void; toolResult(callId: string, output: string): void };
 }
 
 /* Unavailable reasons, mapped to provider status (provider-spec §1). */
@@ -56,9 +63,19 @@ export function appleModelInfo(contextSize?: number): ModelInfo {
   return {
     id: APPLE_MODEL,
     contextWindow: contextSize && contextSize > 0 ? contextSize : APPLE_DEFAULT_CONTEXT,
-    // Tool calling comes with the tool bridge (M5); until then the model is never offered tools.
-    capabilities: { streaming: true, structuredOutput: "guided", toolCalling: false, imageInput: false },
+    capabilities: { streaming: true, structuredOutput: "guided", toolCalling: true, imageInput: false },
   };
+}
+
+/* A tool's arguments as Apple's model can generate them: an object with no properties, or one
+   that fits the structured-output subset. Others are not offered (tools-spec §6). */
+export function appleToolParameters(parameters: Record<string, unknown>): unknown | null {
+  const props = parameters.properties;
+  if (parameters.type === "object" && (props === undefined || (typeof props === "object" && props !== null && Object.keys(props).length === 0))) {
+    return { type: "object", properties: {} };
+  }
+  const s = parameters as unknown as ResponseSchema;
+  return checkResponseSchema(s) ? null : withPropertyOrder(s);
 }
 
 /* Adds `x-order` (property order) to every object schema, for the native side. */
@@ -117,7 +134,15 @@ export class AppleFoundationProvider implements ModelProvider {
       ...(request.maxOutputTokens !== undefined ? { maxOutputTokens: request.maxOutputTokens } : {}),
       ...(request.responseSchema ? { schema: withPropertyOrder(request.responseSchema) } : {}),
     };
-    let handle: { cancel(): void };
+    const channel = request.tools && !request.responseSchema ? request.tools : null;
+    if (channel) {
+      const tools = channel.definitions.flatMap((d) => {
+        const parameters = appleToolParameters(d.parameters);
+        return parameters === null ? [] : [{ name: d.name, description: d.description, parameters: parameters as Record<string, unknown> }];
+      });
+      if (tools.length) native.tools = tools;
+    }
+    let handle: ReturnType<FoundationModelsBridge["run"]>;
     try {
       handle = this.bridge.run(native, push);
     } catch (e) {
@@ -139,6 +164,23 @@ export class AppleFoundationProvider implements ModelProvider {
           if (e.delta) yield { type: "text", delta: e.delta };
         } else if (e.type === "structured") {
           yield this.structured(request.responseSchema, e.json);
+        } else if (e.type === "tools-skipped") {
+          continue; // tools Swift could not describe to the model; it answers without them
+        } else if (e.type === "tool-call") {
+          let args: unknown = e.arguments;
+          try {
+            args = JSON.parse(e.arguments);
+          } catch {
+            // passed on as text; the orchestrator's argument check refuses it
+          }
+          if (!channel) {
+            handle.toolResult(e.callId, "No tools are available.");
+            continue;
+          }
+          yield { type: "tool-call", id: e.callId, name: e.name, arguments: args };
+          const out = await channel.call({ id: e.callId, name: e.name, arguments: args }, signal);
+          yield { type: "tool-result", id: e.callId, ok: out.ok };
+          handle.toolResult(e.callId, out.content);
         } else if (e.type === "done") {
           return yield { type: "done", finishReason: e.finishReason === "cancelled" ? "cancelled" : "stop", model };
         } else {

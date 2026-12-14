@@ -117,6 +117,10 @@ function Providers() {
     setConfirming(null);
     changed();
   };
+  const toolCalling = async (p: ProviderView, on: boolean) => {
+    await runtime.saveProvider({ ...p.config, options: { ...p.config.options, tool_calling: on } });
+    changed();
+  };
 
   return (
     <Panel label="AI providers">
@@ -136,6 +140,13 @@ function Providers() {
             {p.config.endpoint ? <Muted small>{p.config.endpoint}</Muted> : null}
             {p.status.models.slice(0, 5).map((m) => <Text key={m.id} style={s.model}>{m.id} · context {m.contextWindow.toLocaleString()} tokens</Text>)}
             {p.config.kind === "mock" && <Muted small>Repeats your message back. For testing the app only; it is not AI.</Muted>}
+            {p.config.kind === "openai-compatible" && (
+              <SwitchRow
+                label={`Tool calling for ${p.config.display_name}`} title="Tool calling" value={p.config.options.tool_calling === true}
+                onChange={(on) => void toolCalling(p, on)}
+                hint="Let the model use tools (search, memory). Works only if the loaded model supports tool calls; calls that change data still ask you."
+              />
+            )}
             {p.config.kind === "apple-foundation" && (
               <Muted small>Apple Intelligence's language model, running on this iPhone. What you send it stays on the phone. Small: best for short answers.</Muted>
             )}

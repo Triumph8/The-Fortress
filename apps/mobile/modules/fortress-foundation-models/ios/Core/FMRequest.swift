@@ -50,6 +50,8 @@ public struct FMRequest: Decodable, Sendable {
   public let temperature: Double?
   public let maxOutputTokens: Int?
   public let schema: JSONValue?
+  /// Tools the model may call (FMTools.swift); absent when none are offered.
+  public let tools: [FMToolSpec]?
 
   public static func decode(_ json: String) throws -> FMRequest {
     do {

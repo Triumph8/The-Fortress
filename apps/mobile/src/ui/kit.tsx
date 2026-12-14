@@ -81,14 +81,14 @@ export function Button({ title, onPress, tone = "plain", disabled, small, label 
   );
 }
 
-export function SwitchRow({ title, hint, value, onChange }: { title: string; hint: string; value: boolean; onChange: (v: boolean) => void }) {
+export function SwitchRow({ title, hint, value, onChange, label }: { title: string; hint: string; value: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     <View style={styles.switchRow}>
       <View style={styles.flex}>
         <Text style={styles.strong}>{title}</Text>
         <Text style={[styles.muted, font.small]}>{hint}</Text>
       </View>
-      <Switch accessibilityLabel={title} value={value} onValueChange={onChange} trackColor={{ true: color.cyan, false: "#c9d9e8" }} />
+      <Switch accessibilityLabel={label ?? title} value={value} onValueChange={onChange} trackColor={{ true: color.cyan, false: "#c9d9e8" }} />
     </View>
   );
 }

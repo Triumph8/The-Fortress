@@ -8,6 +8,8 @@ export interface StubOptions {
   pieceDelayMs?: number;
   redirectTo?: string;
   status?: number;
+  /* One reply per chat request, in order: text pieces and/or tool calls (arguments sent in two halves). */
+  rounds?: { pieces?: string[]; toolCalls?: { id?: string; name: string; arguments: string }[] }[];
 }
 
 export async function startStub(opts: StubOptions = {}) {
@@ -30,6 +32,21 @@ export async function startStub(opts: StubOptions = {}) {
       // reversed order with explicit indexes, as some servers do; vector = [length, vowel count, 1]
       const data = input.map((s, index) => ({ index, embedding: [s.length, (s.match(/[aeiou]/gi) ?? []).length, 1] })).reverse();
       return res.end(JSON.stringify({ object: "list", data }));
+    }
+    if (path === "/v1/chat/completions" && opts.rounds) {
+      const n = requests.filter((q) => q.url.startsWith("/v1/chat/completions")).length - 1;
+      const round = opts.rounds[Math.min(n, opts.rounds.length - 1)]!;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const send = (choice: unknown) => res.write(`data: ${JSON.stringify({ model: "qwen-test", choices: [choice] })}\n\n`);
+      for (const p of round.pieces ?? []) send({ delta: { content: p }, finish_reason: null });
+      (round.toolCalls ?? []).forEach((c, index) => {
+        const half = Math.floor(c.arguments.length / 2);
+        send({ delta: { tool_calls: [{ index, ...(c.id ? { id: c.id } : {}), type: "function", function: { name: c.name, arguments: c.arguments.slice(0, half) } }] }, finish_reason: null });
+        send({ delta: { tool_calls: [{ index, function: { arguments: c.arguments.slice(half) } }] }, finish_reason: null });
+      });
+      send({ delta: {}, finish_reason: round.toolCalls?.length ? "tool_calls" : "stop" });
+      res.write("data: [DONE]\n\n");
+      return res.end();
     }
     if (path === "/v1/chat/completions") {
       res.writeHead(200, { "content-type": "text/event-stream" });

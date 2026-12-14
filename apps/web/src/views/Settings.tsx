@@ -125,6 +125,11 @@ function Providers() {
     changed();
   };
 
+  const toolCalling = async (p: ProviderView, on: boolean) => {
+    await runtime.saveProvider({ ...p.config, options: { ...p.config.options, tool_calling: on } });
+    changed();
+  };
+
   return (
     <section className="panel" aria-labelledby="s-providers">
       <h2 className="section-label" id="s-providers">AI providers</h2>
@@ -153,6 +158,12 @@ function Providers() {
                 </ul>
               )}
               {p.config.kind === "mock" && <p className="muted small">Repeats your message back. For testing the app only; it is not AI.</p>}
+              {p.config.kind === "openai-compatible" && (
+                <label className="check compact">
+                  <input type="checkbox" checked={p.config.options.tool_calling === true} onChange={(e) => void toolCalling(p, e.target.checked)} /> Tool calling
+                  <span className="muted small"> · Let the model use tools (search, memory). Works only if the loaded model supports tool calls; calls that change data still ask you.</span>
+                </label>
+              )}
               <div className="row-actions">
                 <label className="check compact">
                   <input type="checkbox" checked={p.config.enabled} onChange={(e) => void toggle(p, e.target.checked)} /> Enabled

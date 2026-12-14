@@ -26,6 +26,9 @@ function fake(opts: {
 } = {}) {
   const requests: FoundationModelsRequest[] = [];
   const cancel = vi.fn();
+  // After a "tool-call" the script waits for its answer, as the Swift side does.
+  const results: { callId: string; output: string }[] = [];
+  const waiting = new Map<string, () => void>();
   const bridge: FoundationModelsBridge = {
     status: typeof opts.status === "function" ? opts.status : async () => (opts.status as FoundationModelsStatus | undefined) ?? { availability: "available", contextSize: 4096 },
     run(req, onEvent) {
@@ -36,25 +39,30 @@ function fake(opts: {
         for (const e of events) {
           await tick();
           if (stopped) return;
+          const answered = e.type === "tool-call" ? new Promise<void>((r) => waiting.set(e.callId, r)) : null;
           onEvent(e);
+          if (answered) await answered;
         }
       })();
-      return { cancel: () => { stopped = true; cancel(); } };
+      return {
+        cancel: () => { stopped = true; cancel(); },
+        toolResult: (callId: string, output: string) => { results.push({ callId, output }); waiting.get(callId)?.(); },
+      };
     },
   };
-  return { bridge, requests, cancel };
+  return { bridge, requests, cancel, results };
 }
 
 const request = (extra: object = {}) => ({ model: APPLE_MODEL, messages: [{ role: "system" as const, content: "Be brief." }, { role: "user" as const, content: "Hi" }], ...extra });
 
 describe("Apple on-device model provider", () => {
-  it("is on-device and reports one model with guided structured output and no tools yet", async () => {
+  it("is on-device and reports one model with guided structured output and tool calling", async () => {
     const p = new AppleFoundationProvider("apple", fake({ status: { availability: "available", contextSize: 8192 } }).bridge);
     expect(p.locality).toBe("on-device");
     expect(p.kind).toBe("apple-foundation");
     const st = await p.discover();
     expect(st.availability).toBe("available");
-    expect(st.models).toEqual([{ id: APPLE_MODEL, contextWindow: 8192, capabilities: { streaming: true, structuredOutput: "guided", toolCalling: false, imageInput: false } }]);
+    expect(st.models).toEqual([{ id: APPLE_MODEL, contextWindow: 8192, capabilities: { streaming: true, structuredOutput: "guided", toolCalling: true, imageInput: false } }]);
   });
 
   it("uses Apple's documented 4,096 tokens when iOS does not report the context size", async () => {
@@ -226,5 +234,46 @@ describe("Apple on-device model in a conversation (T7: no fallback to LM Studio)
     expect(evs.find((e) => e.type === "notice")).toMatchObject({ code: "provider-error" });
     expect((await store.listMessages(conv.id)).at(-1)).toMatchObject({ content: "Part", status: "partial" });
     expect(chats()).toEqual([]);
+  });
+});
+
+describe("Apple on-device model: tools (tools-spec §6)", () => {
+  const defs = [
+    { name: "current_time", description: "The time.", parameters: { type: "object", properties: {} } },
+    { name: "memory_search", description: "Search memories.", parameters: { type: "object", properties: { query: { type: "string", description: "Words" } }, required: ["query"] } },
+    { name: "odd_tool", description: "Not in the subset.", parameters: { type: "object", properties: { x: { oneOf: [{ type: "string" }, { type: "integer" }] } } } },
+  ];
+
+  it("sends the tools that fit, relays a call to the orchestrator and answers the native side", async () => {
+    const f = fake({
+      script: () => [
+        { type: "tool-call", callId: "c-1", name: "memory_search", arguments: '{"query":"bees"}' },
+        { type: "text", delta: "You keep bees." },
+        { type: "done", finishReason: "stop" },
+      ],
+    });
+    const calls: unknown[] = [];
+    const tools = { definitions: defs, call: async (c: unknown) => (calls.push(c), { ok: true, content: "[m1] Keeps bees." }) };
+    const evs = await collect(new AppleFoundationProvider("apple", f.bridge).generate(request({ tools }), never));
+    expect(f.requests[0]!.tools).toEqual([
+      { name: "current_time", description: "The time.", parameters: { type: "object", properties: {} } },
+      { name: "memory_search", description: "Search memories.", parameters: { type: "object", properties: { query: { type: "string", description: "Words" } }, required: ["query"], "x-order": ["query"] } },
+    ]);
+    expect(calls).toEqual([{ id: "c-1", name: "memory_search", arguments: { query: "bees" } }]);
+    expect(f.results).toEqual([{ callId: "c-1", output: "[m1] Keeps bees." }]);
+    expect(evs).toEqual([
+      { type: "tool-call", id: "c-1", name: "memory_search", arguments: { query: "bees" } },
+      { type: "tool-result", id: "c-1", ok: true },
+      { type: "text", delta: "You keep bees." },
+      { type: "done", finishReason: "stop", model: APPLE_MODEL },
+    ]);
+  });
+
+  it("sends no tools without a channel or with a structured request, and answers a stray call", async () => {
+    const f = fake({ script: () => [{ type: "tool-call", callId: "c-9", name: "current_time", arguments: "{}" }, { type: "done", finishReason: "stop" }] });
+    const evs = await collect(new AppleFoundationProvider("apple", f.bridge).generate(request(), never));
+    expect(f.requests[0]!.tools).toBeUndefined();
+    expect(f.results).toEqual([{ callId: "c-9", output: "No tools are available." }]);
+    expect(evs.map((e) => e.type)).toEqual(["done"]);
   });
 });

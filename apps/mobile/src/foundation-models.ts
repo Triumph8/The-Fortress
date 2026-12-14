@@ -14,6 +14,7 @@ interface FoundationModelsNative {
   status(): Promise<FoundationModelsStatus>;
   start(id: string, request: string): void;
   cancel(id: string): void;
+  toolResult(callId: string, output: string): void;
 }
 
 export const NATIVE_MODULE_NAME = "FortressFoundationModels";
@@ -27,7 +28,7 @@ export function nativeFoundationModels(
 }
 
 /* Exported for tests, which pass a scripted module. */
-export function bridgeOver(mod: Pick<FoundationModelsNative, "status" | "start" | "cancel" | "addListener">): FoundationModelsBridge {
+export function bridgeOver(mod: Pick<FoundationModelsNative, "status" | "start" | "cancel" | "addListener" | "toolResult">): FoundationModelsBridge {
   const handlers = new Map<string, (e: FoundationModelsEvent) => void>();
   mod.addListener("onEvent", (e: NativeEvent) => {
     const handler = handlers.get(e.id);
@@ -51,6 +52,9 @@ export function bridgeOver(mod: Pick<FoundationModelsNative, "status" | "start" 
       return {
         cancel() {
           if (handlers.has(id)) mod.cancel(id);
+        },
+        toolResult(callId, output) {
+          if (handlers.has(id)) mod.toolResult(callId, output);
         },
       };
     },

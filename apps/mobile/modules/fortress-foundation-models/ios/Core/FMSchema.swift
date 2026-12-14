@@ -16,6 +16,24 @@ public enum FMSchema {
     }
   }
 
+  /// A tool's arguments: like a reply schema, except that an object with no properties (a tool
+  /// that takes no arguments) is allowed.
+  public static func arguments(_ json: JSONValue, tool: String) throws -> GenerationSchema {
+    let name = "\(tool)_arguments"
+    let o = json.object
+    let root: DynamicGenerationSchema
+    if o?["type"]?.string == "object", (o?["properties"]?.object ?? [:]).isEmpty {
+      root = DynamicGenerationSchema(name: name, description: nil, properties: [])
+    } else {
+      root = try node(json, name: name)
+    }
+    do {
+      return try GenerationSchema(root: root, dependencies: [])
+    } catch {
+      throw FMProblem(code: "unsupported", message: "Apple's model cannot use the arguments of \(tool): \(error.localizedDescription)")
+    }
+  }
+
   static func node(_ json: JSONValue, name: String) throws -> DynamicGenerationSchema {
     guard let o = json.object else { throw unsupported(name, "a schema must be an object") }
     let description = o["description"]?.string

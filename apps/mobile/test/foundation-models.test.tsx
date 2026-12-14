@@ -3,7 +3,7 @@
    conversation turn on the Command screen. */
 import { describe, expect, it, jest } from "@jest/globals";
 import type { FoundationModelsBridge, FoundationModelsEvent, FoundationModelsStatus } from "@fortress/providers";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { bridgeOver, nativeFoundationModels } from "../src/foundation-models.ts";
 import { CommandScreen } from "../src/views/Command.tsx";
 import { SettingsScreen } from "../src/views/Settings.tsx";
@@ -18,6 +18,7 @@ function nativeModule(status: FoundationModelsStatus = { availability: "availabl
     status: jest.fn(async () => status),
     start: jest.fn((_id: string, _request: string) => {}),
     cancel: jest.fn((_id: string) => {}),
+    toolResult: jest.fn((_callId: string, _output: string) => {}),
     addListener: jest.fn((_name: "onEvent", fn: (e: FoundationModelsEvent & { id: string }) => void) => {
       listener = fn;
       return { remove() {} };
@@ -26,19 +27,26 @@ function nativeModule(status: FoundationModelsStatus = { availability: "availabl
   return { mod, send: (e: FoundationModelsEvent & { id: string }) => listener?.(e) };
 }
 
-/* A bridge that answers every request with a script, like the real one (events arrive later). */
-function scripted(status: FoundationModelsStatus, script: (request: unknown) => FoundationModelsEvent[]): FoundationModelsBridge {
+/* A bridge that answers every request with a script, like the real one (events arrive later).
+   After a "tool-call" it waits for the answer, which it keeps in `answers`. */
+function scripted(status: FoundationModelsStatus, script: (request: unknown) => FoundationModelsEvent[], answers: string[] = []): FoundationModelsBridge {
   return {
     status: async () => status,
     run(request, onEvent) {
       let stopped = false;
+      let answered: (() => void) | null = null;
       void (async () => {
         for (const e of script(request)) {
           await new Promise((r) => setTimeout(r, 0));
-          if (!stopped) onEvent(e);
+          if (stopped) return;
+          onEvent(e);
+          if (e.type === "tool-call") await new Promise<void>((r) => (answered = r));
         }
       })();
-      return { cancel: () => { stopped = true; onEvent({ type: "done", finishReason: "cancelled" }); } };
+      return {
+        cancel: () => { stopped = true; onEvent({ type: "done", finishReason: "cancelled" }); },
+        toolResult: (_callId, output) => { answers.push(output); answered?.(); },
+      };
     },
   };
 }
@@ -77,6 +85,17 @@ describe("native module adapter", () => {
     send({ id, type: "done", finishReason: "cancelled" });
     h.cancel();
     expect(mod.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a tool's answer to the native side while the request runs", () => {
+    const { mod, send } = nativeModule();
+    const h = bridgeOver(mod).run({ messages: [] }, () => {});
+    const id = mod.start.mock.calls[0]![0];
+    h.toolResult("call-1", "12:00");
+    expect(mod.toolResult).toHaveBeenCalledWith("call-1", "12:00");
+    send({ id, type: "done", finishReason: "stop" });
+    h.toolResult("call-2", "late");
+    expect(mod.toolResult).toHaveBeenCalledTimes(1);
   });
 
   it("turns a failure to start into an error event", () => {
@@ -161,5 +180,33 @@ describe("Command with Apple's on-device model", () => {
       const conv = (await runtime.store.listConversations())[0]!;
       expect((await runtime.store.listMessages(conv.id)).at(-1)).toMatchObject({ content: "Snow falls.", model_id: "apple-on-device", status: "complete" });
     });
+  });
+});
+
+describe("Tools with Apple's on-device model", () => {
+  it("a call from the model waits for approval, runs, and its result goes back to the model", async () => {
+    const answers: string[] = [];
+    let sent: { tools?: { name: string }[] } | null = null;
+    const bridge = scripted({ availability: "available" }, (req) => {
+      sent = req as typeof sent;
+      return [
+        { type: "tool-call", callId: "fm-c1", name: "remember", arguments: JSON.stringify({ content: "Skis on weekends." }) },
+        { type: "text", delta: "Noted for your review." },
+        { type: "done", finishReason: "stop" },
+      ];
+    }, answers);
+    const { runtime } = await mount(<CommandScreen />, { foundationModels: bridge });
+    const c = await runtime.saveProvider({ kind: "apple-foundation", display_name: "Apple on-device model", endpoint: "", enabled: true, options: {} });
+    await runtime.store.setSetting("default_provider_id", c.id);
+    await fireEvent.changeText(await screen.findByLabelText("Message"), "I ski on weekends.");
+    await press("Send");
+    const card = await screen.findByLabelText("Approve Propose a memory?");
+    expect(sent!.tools!.map((t) => t.name)).toEqual(["current_time", "memory_search", "remember", "forget_memory"]);
+    fireEvent.press(within(card).getByRole("button", { name: "Allow once" }));
+    expect(await screen.findByText("Noted for your review.")).toBeTruthy();
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatch(/^Proposed\./);
+    expect(await runtime.store.listMemories()).toMatchObject([{ content: "Skis on weekends.", origin: "inferred", review_status: "pending" }]);
+    expect(screen.getByLabelText("Tool Propose a memory: ran")).toBeTruthy();
   });
 });
