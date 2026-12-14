@@ -60,6 +60,9 @@ platforms must be re-checked when Phase 6 starts.
   languages are still found by keywords. A new iOS version may change the embedding, after which
   the index is rebuilt (the old vectors are not mixed with the new). Apple's contextual
   embedding (`NLContextualEmbedding`), which needs an asset download, is not used.
+  Checked so far: GitHub's Mac (macOS 26.7) has English (512 dimensions, revision 1); the iOS 26.5
+  Simulator has none. Which languages the iPhone has is shown in Settings → This build and is
+  checked on the device (T12); if none, semantic search needs LM Studio on your network.
 * **Files in and out:** import uses the iOS file picker (Files, and iCloud Drive if you use it);
   export uses the share sheet (save to Files, AirDrop, …). Both are your own actions in iOS; the
   app itself reaches no server. Links in replies are shown with their address but not opened by

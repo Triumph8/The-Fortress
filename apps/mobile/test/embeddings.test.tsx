@@ -96,7 +96,12 @@ describe("on-device semantic search (iPhone)", () => {
   it("without the module, the Library offers only servers and This build says so", async () => {
     await mount(<LibraryScreen />);
     expect(await screen.findByText(/This build has no on-device embeddings/)).toBeTruthy();
+    // With the module, but iOS has no embedding (as on the iOS 26.5 Simulator): said so, nothing downloaded.
+    await mount(<LibraryScreen />, { embeddings: embeddingsOver(scripted({ languages: async () => [] })) });
+    expect(await screen.findByText(/iOS on this iPhone has no built-in sentence embedding, and the app does not download one/)).toBeTruthy();
     await mount(<SettingsScreen focus="build" />, { embeddings: embeddingsOver(scripted()) });
     await waitFor(() => expect(screen.getByText("built into iOS: English, French")).toBeTruthy());
+    await mount(<SettingsScreen focus="build" />, { embeddings: embeddingsOver(scripted({ languages: async () => [] })) });
+    await waitFor(() => expect(screen.getByText("none built into this iPhone's iOS")).toBeTruthy());
   });
 });

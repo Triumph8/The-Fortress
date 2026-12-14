@@ -98,7 +98,12 @@ echo "::notice title=Documents module (Simulator)::$documents"
 grep -qiF "text recognition on this iPhone" <<<"$documents" || fail "the documents module is not working in the app: $documents"
 embeddings=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Sentence embeddings" | tail -1)
 echo "::notice title=Sentence embeddings (Simulator)::$embeddings"
-grep -qiF "built into iOS" <<<"$embeddings" || fail "the embeddings module is not working in the app: $embeddings"
+# The module must be in the app and answer. Which embeddings iOS has is up to iOS: the iOS 26.5
+# Simulator has none (the Mac running it has English), so "none" is reported, not failed; the
+# iPhone's own answer is checked on the device (T12).
+if grep -qiE "not in this build|could not check" <<<"$embeddings" || ! grep -qiE "built into iOS|none built into" <<<"$embeddings"; then
+  fail "the embeddings module is not working in the app: $embeddings"
+fi
 sleep 10 # anything the build screen started (module status checks) has time to end
 running || fail "the app stopped after the screens were read"
 xcrun simctl terminate "$udid" "$id"

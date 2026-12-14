@@ -538,7 +538,12 @@ function Semantic() {
       <Text style={s.body} accessibilityLabel="Semantic search status">{status}</Text>
       {result ? <Text style={s.body} accessibilityLabel="Semantic index result">{result}</Text> : null}
       {options.length === 1 ? (
-        <Muted small>This build has no on-device embeddings. Add an OpenAI-compatible server in Settings → AI providers to use this.</Muted>
+        <Muted small>
+          {runtime.embeddings
+            ? "iOS on this iPhone has no built-in sentence embedding, and the app does not download one."
+            : "This build has no on-device embeddings."}{" "}
+          To use semantic search, add an OpenAI-compatible server on your network (such as LM Studio) in Settings → AI providers.
+        </Muted>
       ) : (
         <>
           <Choice label="Semantic index from" value={choice} options={options} onChange={setChoice} />
