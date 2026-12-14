@@ -169,7 +169,7 @@ model download that TypeScript requests only after the egress policy allows it (
 | `availability()` | `SystemLanguageModel.default.availability` | maps `.unavailable(reason)` → `ProviderStatus` reasons: `device-not-eligible`, `apple-intelligence-off`, `model-not-ready` |
 | `generate(request)` / stream | `LanguageModelSession.streamResponse(to:)` | streams snapshots; the module emits text deltas as events keyed by request ID |
 | cancel | Swift `Task.cancel()` | maps to `finishReason: 'cancelled'` |
-| structured output | `DynamicGenerationSchema` built from a JSON Schema subset *(verify API)* | capability `structuredOutput: 'guided'` |
+| structured output | `DynamicGenerationSchema` built from a JSON Schema subset (provider-spec §5; built and checked in M3) | capability `structuredOutput: 'guided'` |
 | tool calling | a native `Tool` whose `call` emits an event to JS and awaits the orchestrator's result (promise map, timeout) | the Fortress orchestrator decides and enforces permissions; the model never runs tools itself |
 | errors | `LanguageModelSession.GenerationError` | → `guardrail`, `context-overflow`, `unavailable`, `internal` |
 
@@ -329,6 +329,38 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
    [IPHONE-INSTALL.md](IPHONE-INSTALL.md); the owner signs with Sideloadly.
    *Still needs the device (T5):* installing with a free Apple ID, starting in Airplane Mode, and
    LM Studio streaming over Wi-Fi with the local-network prompt.
-6. **M3 onward** as in §11, each step with its own tests and commit.
+6. **M3: Apple Foundation Models.** Phases (a) availability and streaming and (b) structured output
+   from §7; (c), the tool bridge, belongs with the tool registry in M5.
+   **Built (2026-12-14), device test pending (T7):**
+   * **Native module** `apps/mobile/modules/fortress-foundation-models` (Expo Modules API, Swift):
+     `status`, `start`, `cancel` and an `onEvent` stream per request. The request travels as one JSON
+     string. Conversation history becomes a FoundationModels `Transcript` (system messages as
+     instructions), replies stream as deltas of the model's snapshots (compared by Unicode scalar, so
+     accents and emoji arriving in parts are kept), and Stop cancels the Swift task. Structured
+     requests use `respond(to:schema:)` with a `DynamicGenerationSchema` built from the subset in
+     provider-spec §5, keeping property order. FoundationModels is weak-linked, so the app still
+     supports iOS 16.4+ and reports `ios-too-old` there. The module has no network code; the
+     architecture lint now forbids network APIs in native modules.
+   * **Shared:** `AppleFoundationProvider` in `packages/providers` (platform-neutral, over a bridge
+     interface); the provider contract gains `responseSchema` and a `structured` event (spec §5),
+     with `checkResponseSchema` and `checkStructuredValue` in core. Mock and OpenAI-compatible
+     providers answer structured requests with `unsupported`.
+   * **App:** Settings → AI providers → **Add Apple on-device model** (default if none), a **Test
+     structured output** button on its card, and an "Apple on-device model" row in This build.
+   * **Verified on GitHub's Macs** (Xcode 26.6, Swift 6.3.3, macOS 26.7): the Swift core builds on its
+     own and its tests pass (`swift test`): request decoding, transcript turns, deltas, error mapping,
+     schema conversion (the generated schema is printed on the run), Stop, and a full request, which
+     ends with exactly one `unavailable` error because those Macs are not eligible
+     (`device-not-eligible`). The device and Simulator builds compile the module, the app check finds
+     it registered with FoundationModels weak-linked, and on the iPhone 17 Pro Simulator (iOS 26.5)
+     This build reads "available · context 4,096 tokens" (iOS 26.4+ reports the size). No reply was
+     generated there: the Simulator's screens cannot be tapped from the script.
+   * **Tests:** 21 provider tests against a scripted native side (availability mapping, streaming,
+     Stop, errors, structured output, and T7's rule that LM Studio is not used when Apple's model is
+     unavailable or fails, with LM Studio up and Local network on), 27 schema-subset tests, 12 app
+     tests (adapter, Settings, Command), 4 lint tests.
+   * *Still needs the iPhone (T7):* a streamed reply, Stop, and the structured-output test on an
+     iPhone 15 Pro with Apple Intelligence on; the unavailable reasons as they appear on a real device.
+7. **M4 onward** as in §11, each step with its own tests and commit.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.
