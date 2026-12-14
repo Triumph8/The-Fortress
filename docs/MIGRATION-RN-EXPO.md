@@ -357,7 +357,7 @@ warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 G
      generated there: the Simulator's screens cannot be tapped from the script.
    * **Tests:** 21 provider tests against a scripted native side (availability mapping, streaming,
      Stop, errors, structured output, and T7's rule that LM Studio is not used when Apple's model is
-     unavailable or fails, with LM Studio up and Local network on), 27 schema-subset tests, 12 app
+     unavailable or fails, with LM Studio up and Local network on), 25 schema-subset tests, 12 app
      tests (adapter, Settings, Command), 4 lint tests.
    * *Still needs the iPhone (T7):* a streamed reply, Stop, and the structured-output test on an
      iPhone 15 Pro with Apple Intelligence on; the unavailable reasons as they appear on a real device.
