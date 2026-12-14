@@ -1,6 +1,7 @@
 /* Knowledge Library on the iPhone: search, collections, import through the system file picker with
    per-file processing status, documents, source inspection and notes, and the optional semantic
-   index. Same rules and wording as the web app. Files are read and indexed on this iPhone. */
+   index (on this iPhone with iOS's own sentence embedding, or a local server). Files are read and
+   indexed on this iPhone. */
 import {
   type Chunk, classifyEndpoint, type Collection, type ImportOutcome, type LibraryDocument, type NoteKind, type ProviderConfig,
   type SearchResponse, type SourceNote,
@@ -9,6 +10,7 @@ import { SUPPORTED_DESCRIPTION } from "@fortress/ingest";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText, fileStamp, formatBytes, formatWhen, safeFileName, useApp } from "../context.ts";
+import { type EmbeddingLanguage, languageName, ON_DEVICE_PREFIX } from "../embeddings.ts";
 import { Button, Choice, Confirm, Fact, Field, Muted, Notice, Panel, Passage, SectionLabel, Tag, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
@@ -479,14 +481,17 @@ function Inspector({ id, collections, onClose, reload }: { id: string; collectio
 function Semantic() {
   const { runtime, version, changed } = useApp();
   const [servers, setServers] = useState<ProviderConfig[]>([]);
+  const [languages, setLanguages] = useState<EmbeddingLanguage[]>([]);
   const [choice, setChoice] = useState("");
   const [model, setModel] = useState("");
   const [status, setStatus] = useState("");
+  const [result, setResult] = useState<string | null>(null); // the last build, kept apart so a reload does not hide it
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     const configs = (await runtime.store.listProviderConfigs()).filter((c) => c.kind === "openai-compatible" && classifyEndpoint(c.endpoint) !== "internet");
     setServers(configs);
+    setLanguages(runtime.embeddings ? await runtime.embeddings.languages().catch(() => []) : []);
     const id = (await runtime.settings()).embedding_provider_id as string | null;
     setChoice(id ?? "");
     const current = configs.find((c) => c.id === id);
@@ -508,25 +513,36 @@ function Semantic() {
 
   const build = async () => {
     setBusy(true);
+    setResult(null);
     const r = await runtime.knowledge.embedDocument();
     setBusy(false);
-    setStatus(r.state === "indexed" ? `Added vectors for ${r.chunks} passages.` : r.state === "error" ? r.message : r.reason);
+    setResult(r.state === "indexed" ? `Added vectors for ${r.chunks} passage${r.chunks === 1 ? "" : "s"}.` : r.state === "error" ? r.message : r.reason);
     changed();
   };
 
+  const options = [
+    { value: "", label: "Off" },
+    ...languages.map((l) => ({ value: `${ON_DEVICE_PREFIX}${l.code}`, label: `On this iPhone · ${languageName(l.code)}` })),
+    ...servers.map((x) => ({ value: x.id, label: x.display_name })),
+  ];
+  const server = servers.some((x) => x.id === choice);
   return (
     <Panel label="Semantic search">
       <SectionLabel>Semantic search (optional)</SectionLabel>
       <Muted small>
-        Keyword search always works offline. Semantic search also finds passages with similar meaning, using an embedding model on
-        a server you run, such as LM Studio. Library text is only sent to servers on this iPhone or your local network, through the same
-        network switches and audit log as chat. Nothing is downloaded by the Fortress.
+        Keyword search always works offline. Semantic search also finds passages with similar meaning. On this iPhone it uses the sentence
+        embedding built into iOS for the language you choose: nothing is downloaded and no text leaves the phone; passages in other
+        languages are still found by keywords. Or use an embedding model on a server you run, such as LM Studio: library text is then only
+        sent to servers on your local network, through the same network switches and audit log as chat.
       </Muted>
       <Text style={s.body} accessibilityLabel="Semantic search status">{status}</Text>
-      {servers.length === 0 ? <Muted small>Add an OpenAI-compatible server in Settings → AI providers to use this.</Muted> : (
+      {result ? <Text style={s.body} accessibilityLabel="Semantic index result">{result}</Text> : null}
+      {options.length === 1 ? (
+        <Muted small>This build has no on-device embeddings. Add an OpenAI-compatible server in Settings → AI providers to use this.</Muted>
+      ) : (
         <>
-          <Choice label="Server" value={choice} options={[{ value: "", label: "Off" }, ...servers.map((x) => ({ value: x.id, label: x.display_name }))]} onChange={setChoice} />
-          {choice ? <Field label="Embedding model" placeholder="e.g. text-embedding-nomic-embed-text-v1.5" value={model} onChangeText={setModel} /> : null}
+          <Choice label="Semantic index from" value={choice} options={options} onChange={setChoice} />
+          {server ? <Field label="Embedding model" placeholder="e.g. text-embedding-nomic-embed-text-v1.5" value={model} onChangeText={setModel} /> : null}
           <View style={kit.row}>
             <Button small title="Save" label="Save semantic search" onPress={() => void save()} />
             <Button small tone="ghost" title={busy ? "Building…" : "Build semantic index"} disabled={busy || !choice} onPress={() => void build()} />

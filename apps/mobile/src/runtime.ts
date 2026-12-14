@@ -14,6 +14,7 @@ import { buildProvider, embeddingAccess, type FoundationModelsBridge } from "@fo
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
 import type { DeviceFiles } from "./device-files.ts";
+import { isOnDevice, type OnDeviceEmbeddings } from "./embeddings.ts";
 
 export interface ProviderView {
   config: ProviderConfig;
@@ -39,6 +40,8 @@ export interface RuntimeOptions {
   ocr?: OcrReader;
   /* The file picker and share sheet. */
   files?: DeviceFiles | null;
+  /* Sentence embeddings built into iOS, for semantic search without a server. */
+  embeddings?: OnDeviceEmbeddings | null;
 }
 
 const countsOf = (data: BundleData) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : Object.keys(v).length]));
@@ -50,6 +53,7 @@ export class Runtime {
   readonly knowledge: KnowledgeService;
   readonly egress: Egress;
   readonly files: DeviceFiles | null;
+  readonly embeddings: OnDeviceEmbeddings | null;
   readonly build: (() => Promise<BuildInfo>) | null;
   readonly foundationModels: FoundationModelsBridge | null;
   private readonly listeners = new Set<() => void>();
@@ -69,6 +73,7 @@ export class Runtime {
     this.personalities = new PersonalityService(store, clock, ids);
     this.memories = new MemoryService(store, clock, ids);
     this.files = opts.files ?? null;
+    this.embeddings = opts.embeddings ?? null;
     this.knowledge = new KnowledgeService({
       repo: store, clock, ids, hash: opts.hash,
       extract: createExtractor({ ...(opts.pdf ? { pdf: opts.pdf } : {}), ...(opts.ocr ? { ocr: opts.ocr } : {}) }),
@@ -149,10 +154,15 @@ export class Runtime {
     return result ?? { ok: false, message: "The provider finished without a structured reply." };
   }
 
-  /* The server chosen for the library's semantic index, if it can be used. */
+  /* What the library's semantic index uses, if it can be used: the embedding built into iOS
+     ("on-device:<language>"), or a server on this device or the local network. */
   async embeddingAccess(): Promise<EmbeddingAccess> {
     const id = (await this.settings()).embedding_provider_id as string | null;
     if (!id) return { available: false, reason: "No embedding model is configured." };
+    if (isOnDevice(id)) {
+      if (!this.embeddings) return { available: false, reason: "On-device embeddings are not in this build of the app." };
+      return this.embeddings.access(id);
+    }
     return embeddingAccess(await this.store.getProviderConfig(id), this.egress);
   }
 

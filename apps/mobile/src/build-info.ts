@@ -2,11 +2,12 @@
    which UTF-8 decoder streamed replies use, the SQLite version, and whether full-text search
    (FTS5, which the library's keyword index needs) works in it, and what iOS says about Apple's
    on-device model, and whether PDF text and text recognition (the documents module) are present
-   with the recognition languages iOS offers. Read from the live database and the system, so it is a real check on the
+   with the recognition languages iOS offers, and which sentence embeddings iOS has for semantic search. Read from the live database and the system, so it is a real check on the
    device, not a description of what should be there. */
 import type { FoundationModelsBridge, FoundationModelsStatus } from "@fortress/providers";
 import type { SqlDriver } from "@fortress/storage";
 import type { Documents, DocumentsStatus } from "./documents.ts";
+import type { EmbeddingLanguage, OnDeviceEmbeddings } from "./embeddings.ts";
 
 export interface BuildInfo {
   engine: string;
@@ -17,11 +18,14 @@ export interface BuildInfo {
   appleModel: FoundationModelsStatus | { availability: "error"; reason: string } | null;
   /* null: the documents module is not in this build. */
   documents: DocumentsStatus | { error: string } | null;
+  /* null: the embeddings module is not in this build. */
+  embeddings: EmbeddingLanguage[] | { error: string } | null;
 }
 
 export async function readBuildInfo(
   driver: SqlDriver, textDecoding: BuildInfo["textDecoding"], foundationModels: FoundationModelsBridge | null = null,
   documents: Pick<Documents, "status"> | null = null,
+  embeddings: Pick<OnDeviceEmbeddings, "languages"> | null = null,
 ): Promise<BuildInfo> {
   const engine = "HermesInternal" in globalThis ? "Hermes" : "not Hermes";
   const [row] = await driver.query("SELECT sqlite_version() AS v");
@@ -37,5 +41,7 @@ export async function readBuildInfo(
   }
   let docs: BuildInfo["documents"] = null;
   if (documents) docs = await documents.status().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs };
+  let langs: BuildInfo["embeddings"] = null;
+  if (embeddings) langs = await embeddings.languages().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs };
 }

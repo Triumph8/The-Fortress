@@ -41,4 +41,11 @@ for fw in PDFKit Vision; do
   done < <(binaries)
   [ "$linked" = yes ] || fail "$fw is not linked: PDF text or text recognition would be missing"
 done
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, $(du -sh "$app" | cut -f1) in all"
+# The embeddings module (M4): registered with Expo, and NaturalLanguage linked.
+strings -a "$exe" | grep "FortressEmbeddingsModule" >/dev/null || fail "the embeddings module is not registered in the app"
+linked=no
+while read -r bin; do
+  if otool -L "$bin" | grep "/NaturalLanguage.framework/" >/dev/null; then linked=yes; fi
+done < <(binaries)
+[ "$linked" = yes ] || fail "NaturalLanguage is not linked: on-device semantic search would be missing"
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, $(du -sh "$app" | cut -f1) in all"

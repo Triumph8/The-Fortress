@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
 import type { BuildInfo } from "../build-info.ts";
 import { errorText, fileStamp, useApp } from "../context.ts";
+import { languageName } from "../embeddings.ts";
 import type { ProviderView } from "../runtime.ts";
 import { Button, Choice, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
@@ -442,6 +443,13 @@ function documentsText(st: BuildInfo["documents"]): string {
   return `PDF text and text recognition on this iPhone · ${st.languages.length} recognition languages`;
 }
 
+function embeddingsText(st: BuildInfo["embeddings"]): string {
+  if (!st) return "not in this build: semantic search needs a local server";
+  if ("error" in st) return `could not check: ${st.error}`;
+  if (!st.length) return "none built into this iPhone's iOS";
+  return `built into iOS: ${st.map((l) => languageName(l.code)).join(", ")}`;
+}
+
 function Build() {
   const { runtime } = useApp();
   const [info, setInfo] = useState<BuildInfo | null>(null);
@@ -457,6 +465,7 @@ function Build() {
     ["Full-text search (FTS5)", info.fts5 ? "works" : "missing: the library's keyword search will not work"],
     ["Apple on-device model", appleText(info.appleModel)],
     ["Documents (PDF, OCR)", documentsText(info.documents)],
+    ["Sentence embeddings", embeddingsText(info.embeddings)],
   ] : [];
   return (
     <Panel label="This build">

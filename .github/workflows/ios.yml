@@ -7,8 +7,8 @@
 #                and create its database with the FTS5 index. Screenshots are kept 14 days; the
 #                text read from them appears as annotations on the run.
 #   swift      - the Swift core of each native module, built and tested on its own with
-#                `swift test`: Apple's model (FoundationModels, M3) and documents (PDFKit text and
-#                Vision text recognition, M4).
+#                `swift test`: Apple's model (FoundationModels, M3), documents (PDFKit text and
+#                Vision text recognition, M4) and sentence embeddings (NaturalLanguage, M4).
 # Scripts: apps/mobile/ios-ci/.
 name: iPhone build
 
