@@ -52,6 +52,9 @@ done < <(binaries)
 # in, with MLX's GPU kernels bundled.
 strings -a "$exe" | grep "FortressMLXModule" >/dev/null || fail "the MLX module is not registered in the app"
 strings -a "$exe" | grep "FortressMLXEngineImpl" >/dev/null || fail "the MLX engine is not compiled into the app"
-metallib=$(find "$app" -name "*.metallib" | head -1)
-[ -n "$metallib" ] || fail "no MLX GPU kernels (.metallib) in the app: MLX could not run"
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, MLX engine with $(basename "$metallib"), $(du -sh "$app" | cut -f1) in all"
+# Only MLX's own kernels count (Xcode puts them in mlx-swift_Cmlx.bundle); other libraries, such as
+# react-native-svg, bring metallibs of their own.
+echo "metallibs in the app:"; find "$app" -name "*.metallib" | sed "s|^$app/|  |"
+metallib=$(find "$app" -path "*[Mm][Ll][Xx]*" -name "*.metallib" | head -1)
+[ -n "$metallib" ] || fail "MLX's GPU kernels (mlx-swift_Cmlx.bundle/default.metallib) are not in the app: MLX could not run"
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, MLX engine with ${metallib#"$app/"}, $(du -sh "$app" | cut -f1) in all"
