@@ -7,7 +7,9 @@
 // gateway downloads them). In the iOS Simulator it reports "simulator" and runs nothing: MLX
 // needs GPU features the Simulator lacks.
 import Foundation
-import FortressMLX
+// internal, as in Expo's generated ExpoModulesProvider.swift: Swift 6 rejects mixing a plain import
+// with an internal one. Nothing here is public; @objc still registers the class by name.
+internal import FortressMLX
 import Metal
 import MLX
 import MLXLLM
@@ -84,14 +86,14 @@ final class FortressMLXTaskRun: NSObject, FortressMLXRun {
 }
 
 @objc(FortressMLXEngineImpl)
-public final class FortressMLXEngineImpl: NSObject, FortressMLXEngine {
+final class FortressMLXEngineImpl: NSObject, FortressMLXEngine {
   private let holder = FortressModelHolder()
 
-  public required override init() {
+  required override init() {
     super.init()
   }
 
-  public func status() -> [String: Any] {
+  func status() -> [String: Any] {
     #if targetEnvironment(simulator)
     return ["availability": "unavailable", "reason": "simulator"]
     #else
@@ -102,7 +104,7 @@ public final class FortressMLXEngineImpl: NSObject, FortressMLXEngine {
     #endif
   }
 
-  public func start(_ requestJSON: String, onEvent: @escaping ([String: Any]) -> Void) -> FortressMLXRun {
+  func start(_ requestJSON: String, onEvent: @escaping ([String: Any]) -> Void) -> FortressMLXRun {
     let holder = self.holder
     let task = Task.detached(priority: .userInitiated) {
       await FortressMLXEngineImpl.run(requestJSON, holder: holder, onEvent: onEvent)

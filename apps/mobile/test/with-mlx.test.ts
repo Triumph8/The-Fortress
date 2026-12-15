@@ -41,3 +41,11 @@ test("adds each Swift package pinned to an exact version, links its products, an
   expect(text).toMatch(/productRef = \w+ \/\* MLXLLM \*\//);
   expect(text).toContain('/* MLXLLM in Frameworks */');
 });
+
+test("the engine imports FortressMLX as internal, as Expo's generated provider does (Swift 6 rejects a mix)", () => {
+  const { readFileSync } = require("node:fs") as typeof import("node:fs");
+  const swift = readFileSync(path.join(__dirname, "../modules/fortress-mlx/app/FortressMLXEngineImpl.swift"), "utf8");
+  expect(swift).toMatch(/^internal import FortressMLX$/m);
+  expect(swift).not.toMatch(/^import FortressMLX$/m);
+  expect(swift).not.toMatch(/^\s*public /m);
+});
