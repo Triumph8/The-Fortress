@@ -21,8 +21,12 @@ Facts about Apple's limits and Sideloadly are as of December 2026. Check
 
 ## One-time setup on the PC
 
-1. Install **iTunes** and **iCloud** from Apple's website, not the Microsoft Store versions.
-   Sideloadly needs Apple's own versions. If the Microsoft Store versions are installed, uninstall them first.
+1. Install **iTunes** with Apple's own installer, not the Microsoft Store version (Sideloadly's FAQ
+   asks for this). Apple's iTunes page sends Windows 10 and 11 to the Microsoft Store; the direct link
+   https://www.apple.com/itunes/download/win64 still downloads `iTunes64Setup.exe` (about 200 MB) from
+   Apple's own server. If the Store version is installed, uninstall it first. Sideloadly's FAQ
+   (December 2026) does not ask for a separate iCloud installer; Apple offers iCloud for Windows only
+   through the Microsoft Store now. Install that only if Sideloadly says it is missing.
 2. Install **Sideloadly** from [sideloadly.io](https://sideloadly.io). Download it only from there.
 3. Connect the iPhone with a USB cable, unlock it and tap **Trust** when it asks about this computer.
 
