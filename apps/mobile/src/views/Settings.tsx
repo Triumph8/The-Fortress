@@ -4,7 +4,7 @@
    of all data through the iPhone's share sheet and file picker. */
 import {
   APP_VERSION, type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, LegacyImportError, type LegacyNote, type MergeStrategy,
-  NETWORK_SETTINGS, type ResponseSchema, type Settings,
+  NETWORK_SETTINGS, PROGRESSION_SETTING, type ResponseSchema, type Settings,
 } from "@fortress/core";
 import { BundleReadError } from "@fortress/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +45,7 @@ export function SettingsScreen({ focus }: { focus?: string }) {
       onContentSizeChange={() => { if (focus === "build") scroll.current?.scrollToEnd({ animated: false }); }}
     >
       <Network />
+      <ProgressSwitch />
       <Providers />
       <OnDeviceModels />
       <ToolServers />
@@ -53,6 +54,20 @@ export function SettingsScreen({ focus }: { focus?: string }) {
       <Build />
       <Text style={s.version}>v{APP_VERSION} · prototype</Text>
     </ScrollView>
+  );
+}
+
+function ProgressSwitch() {
+  const { settings, set } = useSettings();
+  if (!settings) return null;
+  return (
+    <Panel label="Progress tracking">
+      <SectionLabel>Progress tracking</SectionLabel>
+      <SwitchRow
+        title="Progress tracking" hint="Tracks, skills and quests for anything you choose, and System sessions in Command where the Fortress acts as your guide. Off by default; switching it off keeps your records."
+        value={settings[PROGRESSION_SETTING] === true} onChange={(v) => void set(PROGRESSION_SETTING, v)}
+      />
+    </Panel>
   );
 }
 

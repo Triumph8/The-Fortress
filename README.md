@@ -77,7 +77,14 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   ask; a message that used library passages or outside tool results asks before every call.
   Each call is shown in the conversation and recorded in the audit log.
 
-Not yet built: progression (D10, waiting for its description). Text recognition (OCR) for images and scans works in the iPhone app, not in the
+* **Progress** ([spec](contracts/progression-spec.md), off until you switch it on in Settings): track
+  anything you choose (fitness, money habits, learning, social skills, cooking…) as tracks, skills,
+  levels, XP and daily, weekly or one-off quests. Start a *System session* in Command and the
+  Fortress acts as your guide: it assesses your skills from what you tell it and proposes quests and
+  progress, which count only once you confirm them on the Progress screen. No penalties and no
+  reminders; XP comes from fixed rules, not from the model.
+
+Text recognition (OCR) for images and scans works in the iPhone app, not in the
 browser. See
 [ARCHITECTURE.md §8–10](docs/ARCHITECTURE.md) and
 [platform limitations](docs/platform-limitations.md).
@@ -145,8 +152,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 496 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 81 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 553 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 84 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

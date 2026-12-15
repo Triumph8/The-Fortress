@@ -6,14 +6,15 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { bootNative } from "../boot.ts";
-import { errorText } from "../context.ts";
+import { PROGRESSION_SETTING } from "@fortress/core";
+import { errorText, useApp } from "../context.ts";
 import type { Runtime } from "../runtime.ts";
 import { Shell } from "../Shell.tsx";
 import { Crystal } from "../ui/Crystal.tsx";
 import { Muted, Notice, Sky } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
-const GLYPH: Record<string, string> = { index: "◇", library: "▤", memory: "✦", personality: "◈", dashboard: "◎", settings: "⚙" };
+const GLYPH: Record<string, string> = { index: "◇", library: "▤", memory: "✦", personality: "◈", progress: "▲", dashboard: "◎", settings: "⚙" };
 
 export default function Layout() {
   const [runtime, setRuntime] = useState<Runtime | null>(null);
@@ -42,6 +43,21 @@ export default function Layout() {
       <StatusBar style="dark" />
       <Shell runtime={runtime}>
         <Sky>
+          <AppTabs />
+        </Sky>
+      </Shell>
+    </SafeAreaProvider>
+  );
+}
+
+/* The Progress tab is listed only while progress tracking is on (D10: off unless activated). */
+function AppTabs() {
+  const { runtime, version } = useApp();
+  const [progressOn, setProgressOn] = useState(false);
+  useEffect(() => {
+    void runtime.settings().then((st) => setProgressOn(st[PROGRESSION_SETTING] === true));
+  }, [runtime, version]);
+  return (
           <Tabs
             screenOptions={({ route }) => ({
               sceneStyle: { backgroundColor: "transparent" },
@@ -50,8 +66,8 @@ export default function Layout() {
               tabBarActiveTintColor: "#0d4f8f",
               tabBarInactiveTintColor: color.muted,
               tabBarStyle: { backgroundColor: "rgba(255,255,255,0.95)", borderTopColor: color.line },
-              // Six tabs on a 393-point screen: plain case and tight spacing so "Personality" fits.
-              tabBarLabelStyle: { fontSize: 10, fontWeight: "600", letterSpacing: 0.2 },
+              // Six or seven tabs on a 393-point screen: plain case and tight spacing so "Personality" fits.
+              tabBarLabelStyle: { fontSize: progressOn ? 9 : 10, fontWeight: "600", letterSpacing: progressOn ? 0 : 0.2 },
               tabBarIcon: ({ color: tint }) => <Text style={{ color: tint, fontSize: 18 }}>{GLYPH[route.name] ?? "·"}</Text>,
             })}
           >
@@ -59,11 +75,9 @@ export default function Layout() {
             <Tabs.Screen name="library" options={{ title: "Library" }} />
             <Tabs.Screen name="memory" options={{ title: "Memory" }} />
             <Tabs.Screen name="personality" options={{ title: "Personality" }} />
+            <Tabs.Screen name="progress" options={{ title: "Progress", href: progressOn ? "/progress" : null }} />
             <Tabs.Screen name="dashboard" options={{ title: "Dashboard" }} />
             <Tabs.Screen name="settings" options={{ title: "Settings" }} />
           </Tabs>
-        </Sky>
-      </Shell>
-    </SafeAreaProvider>
   );
 }

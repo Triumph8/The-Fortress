@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
-  type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk,
+  type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk, type Cadence, isoWeek, levelFor, levelXp, periodKey, type ProgressEntry, questXp, skillXp, streak,
 } from "../src/index.ts";
 
 const ROOT = join(import.meta.dirname, "../../../contracts/conformance");
@@ -200,4 +200,28 @@ describe("export-import/parse-bundle", () => {
     const rebuilt = parseBundle(buildBundle(first.data, "0.3.0", "2026-12-13T10:00:00.000Z"));
     expect(rebuilt.ok && rebuilt.data).toEqual(first.data);
   });
+});
+
+describe("progression/formulas (progression-spec §3, §4)", () => {
+  const file = JSON.parse(readFileSync(join(ROOT, "progression/formulas.json"), "utf8")) as { name: string; fn: string; cases: [unknown, unknown][] }[];
+  const entry = (i: number, [kind, xp, review, day]: [string, number, string, string]) => ({
+    id: `e${i}`, track_id: "t", skill_id: "s", quest_id: kind === "completion" ? "q" : null, kind, note: "", xp, level: null, period: null,
+    review_status: review, origin: "user_stated", conversation_id: null, message_id: null, created_at: `${day}T10:00:00.000Z`, updated_at: `${day}T10:00:00.000Z`, reviewed_at: null,
+  }) as ProgressEntry;
+  for (const v of file) {
+    it.each(v.cases.map((c, i) => [i, c] as const))(`${v.name} (%i)`, (_i, [input, expected]) => {
+      if (v.fn === "questXp") expect(questXp(input as number)).toBe(expected);
+      else if (v.fn === "levelXp") expect(levelXp(input as number)).toBe(expected);
+      else if (v.fn === "levelFor") expect(levelFor(input as number)).toBe(expected);
+      else if (v.fn === "isoWeek") expect(isoWeek(input as string)).toBe(expected);
+      else if (v.fn === "periodKey") expect(periodKey(...(input as [Cadence, string]))).toBe(expected);
+      else if (v.fn === "streak") {
+        const s = input as { cadence: Cadence; done: string[]; today: string };
+        const entries = s.done.map((period, i) => ({ ...entry(i, ["completion", 10, "confirmed", "2026-12-01"]), period }));
+        expect(streak({ id: "q", cadence: s.cadence }, entries, s.today)).toBe(expected);
+      } else if (v.fn === "skillXp") {
+        expect(skillXp("s", (input as [string, number, string, string][]).map((e, i) => entry(i, e)))).toBe(expected);
+      } else throw new Error(`unknown function ${v.fn}`);
+    });
+  }
 });

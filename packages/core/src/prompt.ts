@@ -16,6 +16,8 @@ export interface PromptInput {
   persona: { system_prompt: string; guardrails: string[] };
   userName?: string;
   agentInstructions?: string;
+  /* The System block in a System session (progression-spec §7), placed after the agent instructions. */
+  progression?: string;
   memories: { content: string; origin: MemoryOrigin }[];
   knowledge?: { citation: string; text: string }[]; // retrieved passages, best first
   history: { role: "user" | "assistant"; content: string }[];
@@ -30,7 +32,7 @@ export interface PromptReport {
   budget: number;
   replyReserve: number;
   estimatedTokens: number;
-  dropped: { agentInstructions: boolean; memories: number; knowledge: number; history: number };
+  dropped: { agentInstructions: boolean; memories: number; knowledge: number; history: number; progression?: boolean };
 }
 
 export type PromptResult =
@@ -52,7 +54,7 @@ export function assemblePrompt(input: PromptInput): PromptResult {
     .filter((m) => m.content !== "");
 
   const knowledge = input.knowledge ?? [];
-  const dropped = { agentInstructions: false, memories: 0, knowledge: 0, history: 0 };
+  const dropped: PromptReport["dropped"] = { agentInstructions: false, memories: 0, knowledge: 0, history: 0, ...(input.progression ? { progression: false } : {}) };
   const report = (estimatedTokens: number): PromptReport => ({ budget, replyReserve, estimatedTokens, dropped });
 
   const mandatory = cost(join(base)) + cost(input.current);
@@ -61,6 +63,7 @@ export function assemblePrompt(input: PromptInput): PromptResult {
     dropped.knowledge = knowledge.length;
     dropped.history = history.length;
     dropped.agentInstructions = !!input.agentInstructions;
+    if (input.progression) dropped.progression = true;
     return { ok: false, reason: "context-overflow", report: report(mandatory) };
   }
   let remaining = available - mandatory;
@@ -74,6 +77,17 @@ export function assemblePrompt(input: PromptInput): PromptResult {
       remaining -= growth;
     } else {
       dropped.agentInstructions = true;
+    }
+  }
+
+  if (input.progression) {
+    const withSystem = [...parts, input.progression];
+    const growth = cost(join(withSystem)) - cost(join(parts));
+    if (growth <= remaining) {
+      parts = withSystem;
+      remaining -= growth;
+    } else {
+      dropped.progression = true;
     }
   }
 

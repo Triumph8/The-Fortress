@@ -23,7 +23,7 @@ describe("Settings (acceptance 17, 12, 13)", () => {
   it("first run: every network switch is off and there are no providers", async () => {
     await mountApp({ hash: "#/settings" });
     const switches = await screen.findAllByRole("switch");
-    expect(switches.map((s) => (s as HTMLInputElement).checked)).toEqual([false, false]);
+    expect(switches.map((s) => (s as HTMLInputElement).checked)).toEqual([false, false, false]); // progress tracking, local network, internet
     expect(screen.getByText(/No provider yet/)).toBeTruthy();
     expect(screen.getByText("Offline")).toBeTruthy();
   });
@@ -55,7 +55,7 @@ describe("Settings (acceptance 17, 12, 13)", () => {
   it("switching Local network on lets the server answer, and the requests are audited", async () => {
     const { fetchSpy, runtime } = await mountApp({ hash: "#/settings", fetch: lmStudio });
     await runtime.saveProvider({ kind: "openai-compatible", display_name: "LM Studio", endpoint: "http://localhost:1234/v1", enabled: true, options: {} });
-    fireEvent.click((await screen.findAllByRole("switch"))[0]!);
+    fireEvent.click(await screen.findByRole("switch", { name: /Local network/ }));
     const card = await screen.findByRole("article", { name: "LM Studio" });
     await waitFor(() => expect(within(card).getByTestId("provider-status").textContent).toBe("Available · 1 model"));
     expect(screen.getByText("Local network", { selector: ".status-val" })).toBeTruthy();

@@ -8,7 +8,7 @@ import {
   DEFAULT_PERSONA, type Egress, type EmbeddingAccess, type FortressStore, type Hasher, type IdGenerator, type ImportCounts, isLegacyExport,
   isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
   PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
-  builtinTools, type McpServer, type ToolDefinition, type ToolSource,
+  builtinTools, localDate, ProgressionService, progressionTools, type McpServer, type ToolDefinition, type ToolSource,
   systemStatus, type SystemStatus,
 } from "@fortress/core";
 import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
@@ -56,6 +56,8 @@ export class Runtime {
   readonly conversations: ConversationService;
   readonly personalities: PersonalityService;
   readonly memories: MemoryService;
+  /* Progression (D10): tracks, skills, quests and the System's tools. */
+  readonly progression: ProgressionService;
   readonly knowledge: KnowledgeService;
   /* Where the orchestrator's tools come from (contracts/tools-spec.md). */
   readonly tools: ToolSource[];
@@ -99,9 +101,13 @@ export class Runtime {
       audit: (kind, detail) => void this.audit("data", { action: kind, ...detail }),
     });
     this.mcp = new McpConnections(this.egress, { name: "The Fortress", version: APP_VERSION });
-    this.tools = [builtinTools({ store, clock, ids, knowledge: this.knowledge }), mcpTools({ listServers: () => store.listMcpServers(), connections: this.mcp })];
+    this.progression = new ProgressionService(store, clock, ids, () => localDate(clock.nowMs()));
+    this.tools = [
+      builtinTools({ store, clock, ids, knowledge: this.knowledge }), progressionTools(this.progression),
+      mcpTools({ listServers: () => store.listMcpServers(), connections: this.mcp }),
+    ];
     this.conversations = new ConversationService({
-      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools,
+      store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools, progression: this.progression,
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, foundationModels, mlx, ...(pause ? { pause } : {}) });

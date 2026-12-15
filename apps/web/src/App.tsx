@@ -1,4 +1,4 @@
-import { APP_VERSION, NETWORK_SETTINGS, type Settings } from "@fortress/core";
+import { APP_VERSION, NETWORK_SETTINGS, PROGRESSION_SETTING, type Settings } from "@fortress/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Ctx } from "./context.ts";
 import { Crystal } from "./Crystal.tsx";
@@ -8,6 +8,7 @@ import { DashboardView } from "./views/Dashboard.tsx";
 import { LibraryView } from "./views/Library.tsx";
 import { MemoryView } from "./views/Memory.tsx";
 import { PersonalityView } from "./views/Personality.tsx";
+import { ProgressView } from "./views/Progress.tsx";
 import { SettingsView } from "./views/Settings.tsx";
 
 const ROUTES = {
@@ -15,6 +16,7 @@ const ROUTES = {
   library: { title: "Library", sub: "Your reference documents, searched on this device", glyph: "▤" },
   memory: { title: "Memory", sub: "What the Fortress remembers about you, kept apart from the library", glyph: "◉" },
   personality: { title: "Personality", sub: "Identity, principles and agents, independent of any model", glyph: "✦" },
+  progress: { title: "Progress", sub: "Tracks, skills and quests you choose; nothing counts until you confirm it", glyph: "▲" },
   dashboard: { title: "Dashboard", sub: "How the Fortress is doing: models, network, storage and backup", glyph: "◎" },
   settings: { title: "Settings", sub: "Providers, network, your data and the audit log", glyph: "⚙" },
 } as const;
@@ -31,6 +33,7 @@ function View({ route }: { route: Route }) {
     case "library": return <section className="view"><LibraryView /></section>;
     case "memory": return <section className="view"><MemoryView /></section>;
     case "personality": return <section className="view"><PersonalityView /></section>;
+    case "progress": return <section className="view"><ProgressView /></section>;
     case "dashboard": return <section className="view"><DashboardView /></section>;
     default: return <section className="view"><SettingsView /></section>;
   }
@@ -57,6 +60,7 @@ export function App({ runtime }: { runtime: Runtime }) {
     document.body.classList.toggle("reduce-motion", settings?.reduce_motion === true);
   }, [settings]);
 
+  const progressOn = settings?.[PROGRESSION_SETTING] === true;
   const lan = settings?.[NETWORK_SETTINGS.localNetwork] === true;
   const web = settings?.[NETWORK_SETTINGS.internet] === true;
   const network = lan && web ? "Local + internet" : lan ? "Local network" : web ? "Internet" : "Offline";
@@ -71,7 +75,7 @@ export function App({ runtime }: { runtime: Runtime }) {
             <div className="brand-text"><span className="brand-the">The</span><span className="brand-name">Fortress</span></div>
           </div>
           <nav className="nav">
-            {(Object.keys(ROUTES) as Route[]).map((r) => (
+            {(Object.keys(ROUTES) as Route[]).filter((r) => r !== "progress" || progressOn || route === "progress").map((r) => (
               <a key={r} href={`#/${r}`} className={r === route ? "active" : ""} aria-current={r === route ? "page" : undefined}>
                 <span className="glyph" aria-hidden="true">{ROUTES[r].glyph}</span><span>{ROUTES[r].title}</span>
               </a>

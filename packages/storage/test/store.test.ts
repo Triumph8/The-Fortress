@@ -13,11 +13,11 @@ describe("migrations (acceptance 4)", () => {
     await migrate(driver, "2026-12-13T12:00:00.000Z");
     const versions = await driver.query("SELECT version, applied_at FROM schema_migrations");
     expect(versions).toEqual([{ version: 1, applied_at: "2026-12-13T10:00:00.000Z" }, { version: 2, applied_at: "2026-12-13T10:00:00.000Z" },
-      { version: 3, applied_at: "2026-12-13T10:00:00.000Z" }]);
+      { version: 3, applied_at: "2026-12-13T10:00:00.000Z" }, { version: 4, applied_at: "2026-12-13T10:00:00.000Z" }]);
     const tables = (await driver.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'chunks_fts_%' ORDER BY name")).map((r) => r.name);
     expect(tables).toEqual(["audit_events", "chunk_embeddings", "chunks", "chunks_fts", "collections", "conversation_settings", "conversations",
-      "document_files", "documents", "mcp_servers", "memories", "messages", "personalities", "personality_versions", "provider_configs",
-      "retrieval_events", "schema_migrations", "settings", "source_notes", "tool_grants"]);
+      "document_files", "documents", "mcp_servers", "memories", "messages", "personalities", "personality_versions", "progress_entries",
+      "progress_quests", "progress_skills", "progress_tracks", "provider_configs", "retrieval_events", "schema_migrations", "settings", "source_notes", "tool_grants"]);
   });
 
   it("enforces the schema's constraints", async () => {
@@ -109,7 +109,8 @@ describe("export and import (acceptance 7, 8)", () => {
     const files = buildBundle(await store.exportData(), "0.3.0", "2026-12-13T12:00:00.000Z");
     expect(Object.keys(files).sort()).toEqual(["data/chunks.jsonl", "data/collections.jsonl", "data/conversation_settings.jsonl",
       "data/conversations.jsonl", "data/documents.jsonl", "data/mcp_servers.jsonl", "data/memories.jsonl", "data/messages.jsonl", "data/personalities.jsonl",
-      "data/personality_versions.jsonl", "data/provider_configs.jsonl", "data/retrieval_events.jsonl", "data/settings.jsonl",
+      "data/personality_versions.jsonl", "data/progress_entries.jsonl", "data/progress_quests.jsonl",
+      "data/progress_skills.jsonl", "data/progress_tracks.jsonl", "data/provider_configs.jsonl", "data/retrieval_events.jsonl", "data/settings.jsonl",
       "data/source_notes.jsonl", "data/tool_grants.jsonl", "manifest.json"]);
     expect(Object.values(files).join("")).not.toMatch(/audit|api_key|apiKey/i);
   });

@@ -3,7 +3,7 @@
    drew on, and the same notices as the web app when no provider can answer. With a model that can
    call tools, each call is shown, and calls that need the user's approval wait on a card here. */
 import {
-  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality, PROGRESSION_SETTING,
   type RetrievalEvent,
 } from "@fortress/core";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, St
 import { errorText, useApp } from "../context.ts";
 import { Crystal } from "../ui/Crystal.tsx";
 import { Markdown } from "../ui/Markdown.tsx";
-import { Button, Choice, Field, Muted, Notice, Panel, styles as kit } from "../ui/kit.tsx";
+import { Button, Choice, Field, Muted, Notice, Panel, SwitchRow, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 import { type SourceList, Sources } from "./Sources.tsx";
 import { ApprovalCard, ToolCall } from "./Tools.tsx";
@@ -38,6 +38,7 @@ export function CommandScreen() {
   const [options, setOptions] = useState<Options>({ ...DEFAULT_CONVERSATION_SETTINGS });
   const [agents, setAgents] = useState<Personality[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [progressOn, setProgressOn] = useState(false);
   const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
   const [liveSources, setLiveSources] = useState<SourceList | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -72,6 +73,7 @@ export function CommandScreen() {
   useEffect(() => {
     void runtime.store.listPersonalities().then((ps) => setAgents(ps.filter((p) => p.kind === "agent")));
     void runtime.store.listCollections().then(setCollections);
+    void runtime.settings().then((st) => setProgressOn(st[PROGRESSION_SETTING] === true));
   }, [runtime, version]);
 
   const saveOptions = async (patch: Partial<Options>) => {
@@ -174,7 +176,7 @@ export function CommandScreen() {
         <Button small title="New" label="New conversation" onPress={() => void newConversation()} />
       </View>
       <View style={s.optionsBar}>
-        <Button small tone="ghost" title={optionsOpen ? "Hide options" : `Options · ${summary(options, agents)}`} label="Conversation options"
+        <Button small tone="ghost" title={optionsOpen ? "Hide options" : `Options · ${summary(options, agents, progressOn)}`} label="Conversation options"
           onPress={() => setOptionsOpen((o) => !o)} disabled={!!streaming} />
       </View>
       {optionsOpen && !streaming && (
@@ -189,6 +191,10 @@ export function CommandScreen() {
                 onChange={(id) => void saveOptions({ collection_ids: options.collection_ids.includes(id) ? options.collection_ids.filter((x) => x !== id) : [...options.collection_ids, id] })} />
               {options.collection_ids.length === 0 && <Muted small>Choose at least one, or nothing is searched.</Muted>}
             </>
+          )}
+          {progressOn && (
+            <SwitchRow title="System session" hint="The Fortress acts as your guide: it sees your progress and proposes quests and progress for you to confirm on the Progress tab."
+              value={options.progression} onChange={(v) => void saveOptions({ progression: v })} />
           )}
           <Field label="Project" placeholder="none" value={options.project} maxLength={200} onChangeText={(project) => setOptions({ ...options, project })}
             onEndEditing={() => void saveOptions({ project: options.project.trim() })} />
@@ -263,10 +269,10 @@ export function CommandScreen() {
 }
 
 /* "Core · library off" etc., so the options in force are visible while they are folded away. */
-function summary(o: Options, agents: Personality[]) {
+function summary(o: Options, agents: Personality[], progressOn = false) {
   const agent = o.agent_id ? (agents.find((a) => a.id === o.agent_id)?.name ?? "agent") : "Core";
   const library = o.knowledge_mode === "off" ? "library off" : o.knowledge_mode === "all" ? "all collections" : `${o.collection_ids.length} collection${o.collection_ids.length === 1 ? "" : "s"}`;
-  return [agent, library, o.project ? `project ${o.project}` : ""].filter(Boolean).join(" · ");
+  return [progressOn && o.progression ? "System session" : "", agent, library, o.project ? `project ${o.project}` : ""].filter(Boolean).join(" · ");
 }
 
 function Bubble({ who, text, model, status, live }: { who: Message["role"]; text: string; model: string | null; status?: string | undefined; live?: boolean }) {

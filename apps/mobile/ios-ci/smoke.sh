@@ -127,4 +127,7 @@ echo "migrations=$migrations fts=$fts personalities=$personas collections=$colle
 [ "$personas" -ge 1 ] || fail "the default personality was not created"
 [ "$collections" -ge 10 ] || fail "the library's initial collections were not created"
 [ "$fk" = 0 ] || fail "foreign key violations"
+case ",$migrations," in *,4,*) ;; *) fail "migration 4 (progression) was not applied: $migrations" ;; esac
+progress=$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'progress_%'")
+[ "$progress" = 4 ] || fail "the progression tables are missing"
 echo "::notice title=Smoke test::Started on $name, stayed running, its screens read correctly (Apple model: $apple); its database has migrations $migrations, the FTS5 index, the default personality and $collections library collections"

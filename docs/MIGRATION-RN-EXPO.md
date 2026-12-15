@@ -282,6 +282,7 @@ and each of its tools stays off for every personality until the person turns it 
 | T12 | Offline on the iPhone: import a PDF, a Word file and a photo of a page (OCR, marked with its confidence); search them; semantic search with the built-in embedding; an export saved through the share sheet imports again after a preview (added at M4) |
 | T13 | Tools on the iPhone with Apple's model: a call that writes asks with its exact arguments; Allow runs it, Don't allow and Stop do not; each call is shown and audited; Personality → Tools changes what the agent may do (added at M5) |
 | T14 | MLX on the iPhone: with Internet on, download Qwen3 0.6B after confirming its size; the audit log shows each file request; then with Internet off and in Airplane Mode a reply streams and Stop works; deleting the model frees the space (added at M6) |
+| T15 | Progress on the iPhone: off by default (no tab); switched on, a track, a skill with a level and a daily quest; Done adds the quest's XP once a day; in a System session with Apple's model, a proposal waits on the Progress tab and counts only after Confirm; an export includes the records (added at M6) |
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
@@ -413,5 +414,18 @@ and each of its tools stays off for every personality until the person turns it 
      reports "not available in the Simulator". Replies need the iPhone (T14).
    * *Memory*: a free Apple ID cannot sign the increased-memory entitlement, so only small models
      are offered (the largest is about 0.9 GB).
+10. **M6c: progression (D10). Built (2026-12-15), needs the iPhone (T15):**
+   * *Spec*: `contracts/progression-spec.md` (records, XP formulas, periods, the System's tools and
+     prompt block); conformance vectors in `contracts/conformance/progression/` and two new
+     prompt-assembly vectors (part 4a).
+   * *Core* (`packages/core/src/progression.ts`, `progression-tools.ts`): `ProgressionService`
+     (tracks, skills, quests, assessments, completions, progress; confirm, reject, edit, archive,
+     delete), the status view, and five tools offered only in a System session. Every tool write is
+     a proposal; tool writes are *write-local* risk, so they ask first by default (tools-spec).
+   * *Storage*: migration `0004_progression.sql`; bundle format 4 (bundle-spec).
+   * *Switching on*: setting `progression.enabled` (off by default) plus a per-conversation System
+     session (Command). Off, nothing of it reaches the model.
+   * *Screens*: Progress (web route; iPhone tab shown only while on), the switch in Settings, and
+     the System session toggle in Command's options. No reminders, no penalties (owner's choices).
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

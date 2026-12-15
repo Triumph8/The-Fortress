@@ -113,7 +113,7 @@ export function convertLegacyExport(value: unknown, ctx: { now: Iso }): LegacyCo
     const project = c.project_id !== null && c.project_id !== undefined ? (projects.get(Number(c.project_id)) ?? "") : "";
     const agent = c.agent_id !== null && c.agent_id !== undefined ? (agentIds.get(Number(c.agent_id)) ?? null) : null;
     if (project || agent) {
-      const s: ConversationSettings = { conversation_id: id, agent_id: agent, project, knowledge_mode: "off", collection_ids: [] };
+      const s: ConversationSettings = { conversation_id: id, agent_id: agent, project, knowledge_mode: "off", collection_ids: [], progression: false };
       data.conversation_settings.push(s);
     }
   }

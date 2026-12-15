@@ -210,4 +210,6 @@ export interface ConversationSettings {
   project: string;
   knowledge_mode: "off" | "all" | "collections";
   collection_ids: string[];
+  /* A System session (progression-spec §1); counts only while progression.enabled is on. */
+  progression: boolean;
 }

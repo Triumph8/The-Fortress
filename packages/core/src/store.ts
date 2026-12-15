@@ -5,11 +5,12 @@ import type { BundleData, ImportCounts, KnownIds, MergeStrategy } from "./bundle
 import type { KnowledgeRepository } from "./knowledge.ts";
 import type { MemoryRepository } from "./memory.ts";
 import type { PersonalityRepository } from "./personality.ts";
+import type { ProgressionRepository } from "./progression.ts";
 import type { McpServer, ToolGrant } from "./tools.ts";
 import type { AuditEvent, Conversation, ConversationSettings, Message, ProviderConfig, Settings } from "./types.ts";
 
 export const DEFAULT_CONVERSATION_SETTINGS: Omit<ConversationSettings, "conversation_id"> = {
-  agent_id: null, project: "", knowledge_mode: "off", collection_ids: [],
+  agent_id: null, project: "", knowledge_mode: "off", collection_ids: [], progression: false,
 };
 
 /* What is stored, counted. `databaseBytes` is null where the engine cannot tell. */
@@ -26,7 +27,7 @@ export interface StoreStats {
   lastExport: { at: string; detail: Record<string, unknown> } | null; // the newest full export (audit log)
 }
 
-export interface FortressStore extends MemoryRepository, PersonalityRepository, KnowledgeRepository {
+export interface FortressStore extends MemoryRepository, PersonalityRepository, KnowledgeRepository, ProgressionRepository {
   listConversations(): Promise<Conversation[]>; // newest updated first
   getConversation(id: string): Promise<Conversation | null>;
   insertConversation(c: Conversation): Promise<void>;

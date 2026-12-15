@@ -36,7 +36,7 @@ describe("upgrade from v0.3", () => {
     const clock = testClock();
     await new PersonalityService(store, clock, ids(clock)).ensureDefault();
     expect((await store.getPersonality(DEFAULT_PERSONALITY_ID))?.kind).toBe("core");
-    await store.putConversationSettings({ conversation_id: C, agent_id: null, project: "Cabin", knowledge_mode: "all", collection_ids: [] });
+    await store.putConversationSettings({ conversation_id: C, agent_id: null, project: "Cabin", knowledge_mode: "all", collection_ids: [], progression: false });
     expect((await store.getConversationSettings(C)).project).toBe("Cabin");
     const knowledge = new KnowledgeService({
       repo: store, clock, ids: ids(clock), extract: createExtractor(), hash: async () => "x".repeat(64),

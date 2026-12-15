@@ -1,0 +1,29 @@
+[
+  { "name": "quest XP by difficulty", "fn": "questXp", "cases": [[1, 10], [2, 25], [3, 50], [4, 100], [5, 200]] },
+  { "name": "XP needed for a level", "fn": "levelXp", "cases": [[1, 0], [2, 100], [3, 300], [4, 600], [5, 1000], [10, 4500]] },
+  { "name": "level for XP", "fn": "levelFor", "cases": [[0, 1], [99, 1], [100, 2], [299, 2], [300, 3], [999, 4], [1000, 5], [4500, 10], [1000000000, 100]] },
+  { "name": "ISO week of a local date", "fn": "isoWeek", "cases": [["2026-12-14", "2026-W51"], ["2026-12-20", "2026-W51"], ["2026-12-21", "2026-W52"], ["2021-01-03", "2020-W53"], ["2024-12-30", "2025-W01"], ["2026-01-01", "2026-W01"]] },
+  { "name": "period keys", "fn": "periodKey", "cases": [[["daily", "2026-12-15"], "2026-12-15"], [["weekly", "2026-12-15"], "2026-W51"], [["once", "2026-12-15"], null]] },
+  {
+    "name": "streaks count back from this period, or the last one if this one is not done yet",
+    "fn": "streak",
+    "cases": [
+      [{ "cadence": "daily", "done": ["2026-12-13", "2026-12-14", "2026-12-15"], "today": "2026-12-15" }, 3],
+      [{ "cadence": "daily", "done": ["2026-12-13", "2026-12-14"], "today": "2026-12-15" }, 2],
+      [{ "cadence": "daily", "done": ["2026-12-12", "2026-12-14"], "today": "2026-12-15" }, 1],
+      [{ "cadence": "daily", "done": ["2026-12-12"], "today": "2026-12-15" }, 0],
+      [{ "cadence": "weekly", "done": ["2026-W50", "2026-W51"], "today": "2026-12-15" }, 2],
+      [{ "cadence": "weekly", "done": ["2026-W49", "2026-W50"], "today": "2026-12-15" }, 2],
+      [{ "cadence": "weekly", "done": ["2026-W48"], "today": "2026-12-15" }, 0]
+    ]
+  },
+  {
+    "name": "skill XP: the latest confirmed assessment, plus confirmed entries after it",
+    "fn": "skillXp",
+    "cases": [
+      [[["progress", 20, "confirmed", "2026-12-01"], ["assessment", 300, "confirmed", "2026-12-02"], ["completion", 50, "confirmed", "2026-12-03"], ["completion", 50, "pending", "2026-12-04"], ["progress", 10, "rejected", "2026-12-05"]], 350],
+      [[["assessment", 300, "confirmed", "2026-12-01"], ["assessment", 100, "confirmed", "2026-12-02"], ["completion", 25, "confirmed", "2026-12-03"]], 125],
+      [[["completion", 25, "confirmed", "2026-12-01"], ["assessment", 600, "pending", "2026-12-02"]], 25]
+    ]
+  }
+]

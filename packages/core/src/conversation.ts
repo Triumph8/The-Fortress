@@ -9,6 +9,7 @@ import type { KnowledgeService, SearchHit, SearchResponse } from "./knowledge.ts
 import { contextMemories } from "./memory.ts";
 import { DEFAULT_PERSONALITY_ID, type PersonalityService } from "./personality.ts";
 import { selectProvider } from "./policy.ts";
+import { PROGRESSION_SETTING, type ProgressionService, systemBlock } from "./progression.ts";
 import { assemblePrompt, type PromptReport } from "./prompt.ts";
 import type { CancelSignal, ModelInfo, ModelProvider, ProviderStatus, ToolCallRequest, ToolChannel, ToolOutcome } from "./provider.ts";
 import { validate } from "./schema.ts";
@@ -69,6 +70,8 @@ export interface ConversationDeps {
   knowledge?: KnowledgeService;
   /* When present, models that can call tools are offered these sources' tools. */
   tools?: ToolSource[];
+  /* When present, conversations in a System session get the System block (progression-spec). */
+  progression?: ProgressionService;
 }
 
 export interface SendOptions {
@@ -172,11 +175,14 @@ export class ConversationService {
       await this.d.knowledge.recordRetrieval(retrieved, { conversationId, messageId: userMessage.id });
     }
 
+    const systemSession = !!this.d.progression && settings[PROGRESSION_SETTING] === true && cs.progression === true;
+    const progression = systemSession ? systemBlock(await this.d.progression!.view()) : undefined;
     const prompt = assemblePrompt({
       budget: modelInfo.contextWindow,
       persona,
       userName: (settings.user_display_name as string) || undefined,
       agentInstructions: persona.agentInstructions ?? undefined,
+      ...(progression ? { progression } : {}),
       memories: contextMemories(await store.listMemories(), { conversationId, agentId: cs.agent_id, project: cs.project }),
       knowledge: retrieved?.hits.map((h) => ({ citation: h.citation, text: h.chunk.text })) ?? [],
       history,
@@ -195,7 +201,7 @@ export class ConversationService {
       ? await this.toolChannel({
         conversationId, userMessageId: userMessage.id, project: cs.project,
         agentId: cs.agent_id ?? (settings.active_personality_id as string | null) ?? DEFAULT_PERSONALITY_ID,
-        collections: cs.knowledge_mode === "off" ? null : collections ?? [], signal,
+        collections: cs.knowledge_mode === "off" ? null : collections ?? [], systemSession, signal,
       }, included > 0, opts.approve)
       : null;
     yield {

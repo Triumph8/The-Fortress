@@ -156,6 +156,8 @@ export interface ToolContext {
   project: string;
   /* The library as the conversation chose it: null = off; [] = all collections. */
   collections: string[] | null;
+  /* A System session (progression-spec §1): the progression tools are offered. */
+  systemSession?: boolean;
   signal: import("./provider.ts").CancelSignal;
 }
 

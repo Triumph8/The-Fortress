@@ -33,7 +33,7 @@ describe("settings", () => {
     expect(s).toEqual({
       user_display_name: "Kal", default_provider_id: null, reduce_motion: false,
       "network.local_network.enabled": false, "network.internet.enabled": false,
-      active_personality_id: null, embedding_provider_id: null, library_seeded: false,
+      active_personality_id: null, embedding_provider_id: null, library_seeded: false, "progression.enabled": false,
     });
   });
 

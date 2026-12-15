@@ -4,6 +4,7 @@ import {
   type AuditEvent, BUNDLE_TABLES, type BundleData, type BundleTable, type Chunk, checkSetting, type Collection, type Conversation,
   type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, emptyBundleData, type FortressStore, type ImportCounts, type KnownIds,
   type LibraryDocument, type McpServer, type Memory, type MergeStrategy, type Message, type Personality, type PersonalityVersion, type ProviderConfig,
+  type ProgressData, type ProgressEntry, type ProgressKind, type ProgressQuest, type ProgressSkill, type ProgressTrack,
   type RetrievalEvent, type SearchFilter, type Settings, type SourceNote, type StoreStats, type ToolGrant,
 } from "@fortress/core";
 import type { Row, SqlDriver, SqlParam, Statement } from "./driver.ts";
@@ -76,7 +77,26 @@ const toRetrieval = (r: Row): RetrievalEvent => ({
 const toConversationSettings = (r: Row): ConversationSettings => ({
   conversation_id: String(r.conversation_id), agent_id: str(r.agent_id), project: String(r.project),
   knowledge_mode: r.knowledge_mode as ConversationSettings["knowledge_mode"], collection_ids: json(r.collection_ids, []),
+  progression: bool(r.progression),
 });
+const progressBase = (r: Row) => ({
+  id: String(r.id), review_status: r.review_status as ProgressTrack["review_status"], origin: r.origin as ProgressTrack["origin"],
+  created_at: String(r.created_at), updated_at: String(r.updated_at),
+});
+const toTrack = (r: Row): ProgressTrack => ({ ...progressBase(r), name: String(r.name), description: String(r.description), status: r.status as ProgressTrack["status"] });
+const toSkill = (r: Row): ProgressSkill => ({ ...progressBase(r), track_id: String(r.track_id), name: String(r.name), description: String(r.description), status: r.status as ProgressSkill["status"] });
+const toQuest = (r: Row): ProgressQuest => ({
+  ...progressBase(r), track_id: String(r.track_id), skill_id: str(r.skill_id), title: String(r.title), criteria: String(r.criteria),
+  difficulty: Number(r.difficulty), cadence: r.cadence as ProgressQuest["cadence"], due_on: str(r.due_on), status: r.status as ProgressQuest["status"],
+});
+const toEntry = (r: Row): ProgressEntry => ({
+  ...progressBase(r), track_id: String(r.track_id), skill_id: str(r.skill_id), quest_id: str(r.quest_id), kind: r.kind as ProgressEntry["kind"],
+  note: String(r.note), xp: Number(r.xp), level: num(r.level), period: str(r.period), conversation_id: str(r.conversation_id),
+  message_id: str(r.message_id), reviewed_at: str(r.reviewed_at),
+});
+const PROGRESS_TABLE: Record<ProgressKind, "progress_tracks" | "progress_skills" | "progress_quests" | "progress_entries"> = {
+  track: "progress_tracks", skill: "progress_skills", quest: "progress_quests", entry: "progress_entries",
+};
 
 const toGrant = (r: Row): ToolGrant => ({
   agent_id: String(r.agent_id), tool_id: String(r.tool_id), mode: r.mode as ToolGrant["mode"], updated_at: String(r.updated_at),
@@ -103,9 +123,14 @@ const COLUMNS = {
   chunks: ["id", "document_id", "collection_id", "ordinal", "text", "heading", "page_start", "page_end"],
   source_notes: ["id", "document_id", "chunk_id", "kind", "author", "text", "created_at"],
   retrieval_events: ["id", "at", "query", "mode", "collection_ids", "conversation_id", "message_id", "results"],
-  conversation_settings: ["conversation_id", "agent_id", "project", "knowledge_mode", "collection_ids"],
+  conversation_settings: ["conversation_id", "agent_id", "project", "knowledge_mode", "collection_ids", "progression"],
   tool_grants: ["agent_id", "tool_id", "mode", "updated_at"],
   mcp_servers: ["id", "name", "endpoint", "enabled", "tool_risks", "tools", "created_at", "updated_at"],
+  progress_tracks: ["id", "name", "description", "status", "review_status", "origin", "created_at", "updated_at"],
+  progress_skills: ["id", "track_id", "name", "description", "status", "review_status", "origin", "created_at", "updated_at"],
+  progress_quests: ["id", "track_id", "skill_id", "title", "criteria", "difficulty", "cadence", "due_on", "status", "review_status", "origin", "created_at", "updated_at"],
+  progress_entries: ["id", "track_id", "skill_id", "quest_id", "kind", "note", "xp", "level", "period", "review_status", "origin",
+    "conversation_id", "message_id", "created_at", "updated_at", "reviewed_at"],
 } as const satisfies Record<BundleTable, readonly string[]>;
 
 const PRIMARY_KEY: Partial<Record<BundleTable, string[]>> = {
@@ -164,7 +189,7 @@ function filterSql(f: SearchFilter): { sql: string; params: SqlParam[] } | null 
 
 /* Children before parents, so foreign keys hold at every step. */
 const WIPE: Statement[] = [
-  "retrieval_events", "conversation_settings", "source_notes", "chunk_embeddings", "chunks", "document_files", "documents", "collections",
+  "progress_entries", "progress_quests", "progress_skills", "progress_tracks", "retrieval_events", "conversation_settings", "source_notes", "chunk_embeddings", "chunks", "document_files", "documents", "collections",
   "memories", "messages", "conversations", "tool_grants", "mcp_servers", "personality_versions",
 ].map((t) => ({ sql: `DELETE FROM ${t}` })).concat(
   { sql: "DELETE FROM personalities WHERE kind = 'agent'" },
@@ -468,6 +493,23 @@ export class SqliteStore implements FortressStore {
     await this.db.batch([{ sql: "DELETE FROM source_notes WHERE id = ?", params: [id] }]);
   }
 
+  /* ---------------------------------------------------------- progression (D10) */
+  async listProgress(): Promise<ProgressData> {
+    const q = (sql: string) => this.db.query(sql);
+    return {
+      tracks: (await q("SELECT * FROM progress_tracks ORDER BY created_at, id")).map(toTrack),
+      skills: (await q("SELECT * FROM progress_skills ORDER BY created_at, id")).map(toSkill),
+      quests: (await q("SELECT * FROM progress_quests ORDER BY created_at, id")).map(toQuest),
+      entries: (await q("SELECT * FROM progress_entries ORDER BY created_at, id")).map(toEntry),
+    };
+  }
+  async putProgress(kind: ProgressKind, row: ProgressTrack | ProgressSkill | ProgressQuest | ProgressEntry) {
+    await this.db.batch([upsert(PROGRESS_TABLE[kind], row, "update")]);
+  }
+  async deleteProgress(kind: ProgressKind, id: string) {
+    await this.db.batch([{ sql: `DELETE FROM ${PROGRESS_TABLE[kind]} WHERE id = ?`, params: [id] }]);
+  }
+
   /* ---------------------------------------------------------- audit */
   /* ---------------------------------------------------------- tools */
   async listToolGrants(agentId?: string) {
@@ -539,6 +581,10 @@ export class SqliteStore implements FortressStore {
     data.conversation_settings = (await q("SELECT * FROM conversation_settings ORDER BY conversation_id")).map(toConversationSettings);
     data.tool_grants = (await q("SELECT * FROM tool_grants ORDER BY agent_id, tool_id")).map(toGrant);
     data.mcp_servers = (await q("SELECT * FROM mcp_servers ORDER BY id")).map(toMcpServer);
+    data.progress_tracks = (await q("SELECT * FROM progress_tracks ORDER BY id")).map(toTrack);
+    data.progress_skills = (await q("SELECT * FROM progress_skills ORDER BY id")).map(toSkill);
+    data.progress_quests = (await q("SELECT * FROM progress_quests ORDER BY id")).map(toQuest);
+    data.progress_entries = (await q("SELECT * FROM progress_entries ORDER BY id")).map(toEntry);
     for (const r of await q("SELECT document_id AS id, bytes FROM document_files")) data.originals[String(r.id)] = bytes(r.bytes);
     return data;
   }
@@ -552,6 +598,9 @@ export class SqliteStore implements FortressStore {
       collectionIds: await ids("SELECT id AS k FROM collections"),
       documentCollections: new Map((await this.db.query("SELECT id, collection_id FROM documents")).map((r) => [String(r.id), String(r.collection_id)])),
       chunkIds: await ids("SELECT id AS k FROM chunks"),
+      progressTrackIds: await ids("SELECT id AS k FROM progress_tracks"),
+      progressSkillTracks: new Map((await this.db.query("SELECT id, track_id FROM progress_skills")).map((r) => [String(r.id), String(r.track_id)])),
+      progressQuestIds: await ids("SELECT id AS k FROM progress_quests"),
     };
   }
 

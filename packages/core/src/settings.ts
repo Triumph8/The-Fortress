@@ -12,6 +12,7 @@ export const SETTINGS: Record<string, { kind: Kind; default: unknown; maxLength?
   active_personality_id: { kind: "string-or-null", default: null }, // null = the default core personality
   embedding_provider_id: { kind: "string-or-null", default: null }, // null = semantic search off
   library_seeded: { kind: "boolean", default: false }, // the initial collections were created once
+  "progression.enabled": { kind: "boolean", default: false }, // D10: progression and System sessions (off by default)
   [NETWORK_SETTINGS.localNetwork]: { kind: "boolean", default: false },
   [NETWORK_SETTINGS.internet]: { kind: "boolean", default: false },
 };

@@ -21,6 +21,12 @@ data/chunks.jsonl                 (v2)
 data/source_notes.jsonl           (v2)
 data/retrieval_events.jsonl       (v2)
 data/conversation_settings.jsonl  (v2)
+data/tool_grants.jsonl            (v3)
+data/mcp_servers.jsonl            (v3)
+data/progress_tracks.jsonl        (v4) progression-spec
+data/progress_skills.jsonl        (v4)
+data/progress_quests.jsonl        (v4)
+data/progress_entries.jsonl       (v4)
 originals/<document id>           (v2) original file bytes, unchanged
 ```
 
@@ -33,6 +39,10 @@ originals/<document id>           (v2) original file bytes, unchanged
   `conversation_id` for conversation settings.
 * **Version 1 bundles still import:** missing files are empty, and memory fields added in v2
   (`scope`, `conversation_id`, `agent_id`, `project`) take their defaults.
+* **Older bundles still import:** a v1–v3 bundle has no progress files (they are empty), and
+  `conversation_settings.progression` (added in v4) defaults to `false`. Progress records must
+  refer to tracks, skills and quests that exist (in the bundle or already on the device); a skill
+  named by a quest or entry must belong to its track.
 * A bundle may hold only part of the data (e.g. one collection's export).
 
 ## manifest.json

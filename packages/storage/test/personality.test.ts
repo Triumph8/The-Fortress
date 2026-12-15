@@ -91,7 +91,7 @@ describe("personality", () => {
     const provider = scripted("p");
     const svc = new ConversationService({ store: app.store, clock: app.clock, ids: ids(app.clock), persona: DEFAULT_PERSONA, providers: async () => [handle(provider)], personalities: app.personalities });
     const conv = await svc.create();
-    await app.store.putConversationSettings({ conversation_id: conv.id, agent_id: coach.id, project: "", knowledge_mode: "off", collection_ids: [] });
+    await app.store.putConversationSettings({ conversation_id: conv.id, agent_id: coach.id, project: "", knowledge_mode: "off", collection_ids: [], progression: false });
     await collect(svc.send(conv.id, "Plan my week", new AbortController().signal));
     const system = provider.lastMessages[0]!.content;
     expect(system.startsWith("You are The Fortress")).toBe(true);
@@ -156,7 +156,7 @@ describe("memory scopes in conversations", () => {
     expect([s.includes("Lives in Leeds."), s.includes("Prefers short answers."), s.includes("Stormlight"), s.includes("Squat"), s.includes("Beds")]).toEqual([true, true, true, false, false]);
     s = await facts(b.id);
     expect([s.includes("Stormlight"), s.includes("Squat")]).toEqual([false, false]);
-    await app.store.putConversationSettings({ conversation_id: b.id, agent_id: coach.id, project: "garden", knowledge_mode: "off", collection_ids: [] });
+    await app.store.putConversationSettings({ conversation_id: b.id, agent_id: coach.id, project: "garden", knowledge_mode: "off", collection_ids: [], progression: false });
     s = await facts(b.id);
     expect([s.includes("Stormlight"), s.includes("Squat max is 100 kg."), s.includes("Beds are 1.2 m wide.")]).toEqual([false, true, true]);
   });

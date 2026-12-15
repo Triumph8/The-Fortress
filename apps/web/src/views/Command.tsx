@@ -1,5 +1,5 @@
 import {
-  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality,
+  type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality, PROGRESSION_SETTING,
   type RetrievalEvent,
 } from "@fortress/core";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -36,6 +36,7 @@ export function CommandView() {
   const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
   const [liveSources, setLiveSources] = useState<SourceList | null>(null);
   const [chipsOpen, setChipsOpen] = useState(false);
+  const [progressOn, setProgressOn] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const active = threads.find((t) => t.id === activeId) ?? null;
@@ -70,6 +71,7 @@ export function CommandView() {
   useEffect(() => {
     void runtime.store.listPersonalities().then((ps) => setAgents(ps.filter((p) => p.kind === "agent")));
     void runtime.store.listCollections().then(setCollections);
+    void runtime.settings().then((s) => setProgressOn(s[PROGRESSION_SETTING] === true));
   }, [runtime, version]);
 
   async function loadSources(id: string) {
@@ -266,6 +268,13 @@ export function CommandView() {
             <input value={options.project} maxLength={200} placeholder="none" onChange={(e) => setOptions({ ...options, project: e.target.value })}
               onBlur={(e) => void saveOptions({ project: e.target.value.trim() })} />
           </label>
+          {progressOn && (
+            <button className={`btn small${options.progression ? " system-on" : " ghost"}`} type="button" aria-pressed={options.progression}
+              onClick={() => void saveOptions({ progression: !options.progression })} disabled={!!streaming}
+              title="In a System session the Fortress acts as your guide: it can see your progress and propose quests and progress for you to confirm.">
+              {options.progression ? "End System session" : "Start System session"}
+            </button>
+          )}
           {options.knowledge_mode === "collections" && (
             <details className="chips-box" open={chipsOpen} onToggle={(e) => setChipsOpen(e.currentTarget.open)}>
               <summary>{options.collection_ids.length === 0 ? "Choose collections" : collections.filter((c) => options.collection_ids.includes(c.id)).map((c) => c.name).join(", ")}</summary>

@@ -570,5 +570,85 @@
         }
       }
     }
+  },
+  {
+    "name": "System block (part 4a) follows the agent instructions when it fits",
+    "input": {
+      "budget": 4096,
+      "persona": {
+        "system_prompt": "S",
+        "guardrails": []
+      },
+      "memories": [],
+      "history": [],
+      "agentInstructions": "Answer in verse.",
+      "progression": "System session. Status: none.",
+      "current": "b"
+    },
+    "expected": {
+      "ok": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "S\n\nCurrent role instructions:\nAnswer in verse.\n\nSystem session. Status: none."
+        },
+        {
+          "role": "user",
+          "content": "b"
+        }
+      ],
+      "report": {
+        "budget": 4096,
+        "replyReserve": 1024,
+        "estimatedTokens": 29,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "knowledge": 0,
+          "history": 0,
+          "progression": false
+        }
+      }
+    }
+  },
+  {
+    "name": "System block dropped when it does not fit",
+    "input": {
+      "budget": 100,
+      "replyReserve": 20,
+      "persona": {
+        "system_prompt": "S",
+        "guardrails": []
+      },
+      "memories": [],
+      "history": [],
+      "progression": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "current": "b"
+    },
+    "expected": {
+      "ok": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "S"
+        },
+        {
+          "role": "user",
+          "content": "b"
+        }
+      ],
+      "report": {
+        "budget": 100,
+        "replyReserve": 20,
+        "estimatedTokens": 10,
+        "dropped": {
+          "agentInstructions": false,
+          "memories": 0,
+          "knowledge": 0,
+          "history": 0,
+          "progression": true
+        }
+      }
+    }
   }
 ]

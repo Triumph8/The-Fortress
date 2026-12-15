@@ -42,9 +42,24 @@ first: add a new entry that supersedes the old one, never edit history.
 **Decision:** add System Status in Phase 2: provider availability, network state, storage use, index health, last backup.
 **Status:** built in M6a (2026-12-14), in both apps. "Last backup" is the last full export the person made; the iPhone's own backups (D17) are outside the app's view.
 
-## D10. Gamification reserved
-**Decision:** reserved with no implementation until the owner describes what it should do.
-**Status:** pending a specification.
+## D10. Progression (gamification)
+**Decision (owner, 2026-12-14):** an optional progression layer for anything the user wants to
+improve (fitness, finance, learning, social skills, cooking, …). It treats the user as the
+protagonist: a guide, "the System", works with them to assess their skills, set goals as quests,
+and track progress as experience and levels. It is off by default and can be switched on.
+Owner's choices, the same day:
+* **XP needs the user's confirmation.** The System proposes; awards use a fixed formula from the
+  quest's difficulty, and nothing counts until the user confirms (as with inferred memories).
+* **No penalties.** A missed quest expires and its streak resets; nothing is taken away.
+* **Activation:** a Settings switch enables the feature and its screen; the System speaks and uses
+  its tools only in conversations where the user starts a System session.
+* **No reminders** for now: it appears only when opened.
+
+Design notes (not owner decisions): the design, names and look are original to The Fortress (the
+genre is familiar; no characters, names, wording or visuals from any existing work). The System is
+a role the model plays; it does not claim consciousness, and on health, money or law it coaches
+habits and learning, not professional advice.
+**Status:** accepted. Spec: [contracts/progression-spec.md](../contracts/progression-spec.md). Built in M6c.
 
 ## D11. React Native + Expo for the iPhone app (supersedes the SwiftUI parts of D2)
 **Decision (owner, 2026-12-13):** the application is built with React Native and Expo in TypeScript, with Swift native modules for Apple-specific functionality (Foundation Models, documents, embeddings, later MLX).

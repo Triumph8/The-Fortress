@@ -149,6 +149,24 @@ need Apple Intelligence.
 
 If the app closes while answering, iOS stopped it for using too much memory: tell me which model.
 
+## Progress and System sessions (M6)
+
+Acceptance test T15 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md).
+
+1. There is no **Progress** tab at first. Turn on **Settings → Progress tracking**: the tab appears.
+2. In **Progress → Add**, add a track (for example *Fitness*), then choose **Skill** and add
+   *Running* with *Your level now* 2. Then choose **Quest**: *Run 3 km*, done when *3 km without
+   stopping*, difficulty 2, **Daily**. Tap **Done** on the quest: it says *+25 XP*, shows *done today*,
+   and Done disappears until tomorrow.
+3. In **Command → Options**, turn on **System session**. Write: "I want to cook more. I can make pasta
+   and eggs, nothing else." With Apple's model, a card may ask to allow *Propose an assessment* or
+   *Propose a quest*; tap **Allow once**. The proposals wait in **Progress → Waiting for your review**
+   and count only after **Confirm**. **Reject** removes them from your totals. (A small model may
+   just answer without proposing anything; try asking it to suggest a quest.)
+4. Turn **System session** off: the next reply is an ordinary one.
+5. **Settings → Your data → Export everything** includes your progress; turning **Progress tracking** off hides
+   the tab but keeps the records.
+
 ## Using LM Studio on your computer (optional)
 
 LM Studio is optional; the app works without it.

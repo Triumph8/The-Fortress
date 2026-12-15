@@ -1,5 +1,5 @@
 import {
-  type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, LegacyImportError, type LegacyNote, type MergeStrategy, NETWORK_SETTINGS,
+  type AuditEvent, type BundleData, classifyEndpoint, type ImportCounts, LegacyImportError, type LegacyNote, type MergeStrategy, NETWORK_SETTINGS, PROGRESSION_SETTING,
   type Settings,
 } from "@fortress/core";
 import { BundleReadError } from "@fortress/storage-web";
@@ -54,6 +54,10 @@ function General() {
         <input type="checkbox" checked={settings.reduce_motion === true} onChange={(e) => void set("reduce_motion", e.target.checked)} />
         Reduce motion
       </label>
+      <label className="switch">
+        <input type="checkbox" role="switch" checked={settings[PROGRESSION_SETTING] === true} onChange={(e) => void set(PROGRESSION_SETTING, e.target.checked)} />
+        <span><strong>Progress tracking</strong><span className="hint">Tracks, skills and quests for anything you choose, and System sessions in Command where the Fortress acts as your guide. Off by default; switching it off keeps your records.</span></span>
+      </label>
     </section>
   );
 }
@@ -77,7 +81,7 @@ function Network() {
       </label>
       <label className="switch">
         <input type="checkbox" role="switch" checked={web} onChange={(e) => void set(NETWORK_SETTINGS.internet, e.target.checked)} />
-        <span><strong>Internet</strong><span className="hint">Servers outside your network. No feature in this version needs it.</span></span>
+        <span><strong>Internet</strong><span className="hint">Servers outside your network. No feature in the browser version needs it.</span></span>
       </label>
     </section>
   );

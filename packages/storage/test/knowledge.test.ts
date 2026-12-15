@@ -323,7 +323,7 @@ describe("memory and reference knowledge stay separate", () => {
     const provider = scripted("p");
     const svc = new ConversationService({ store, clock, ids: ids(clock), persona: DEFAULT_PERSONA, providers: async () => [handle(provider)], knowledge });
     const conv = await svc.create();
-    await store.putConversationSettings({ conversation_id: conv.id, agent_id: null, project: "", knowledge_mode: "collections", collection_ids: [await id("Survival and Practical Skills")] });
+    await store.putConversationSettings({ conversation_id: conv.id, agent_id: null, project: "", knowledge_mode: "collections", collection_ids: [await id("Survival and Practical Skills")], progression: false });
     const events = await collect(svc.send(conv.id, "How do I tie a bowline?", new AbortController().signal));
     const system = provider.lastMessages[0]!.content;
     const facts = system.indexOf("Known facts about the user:");

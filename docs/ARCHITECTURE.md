@@ -172,7 +172,13 @@ Persona        id, name, version, system_prompt, guardrails, source(bundled|user
 ProviderConfig id, kind, locality, display_name, endpoint?, enabled, options(json)
 Setting        key, value(json)
 AuditEvent     id, at, kind(egress|tool|approval|data), detail(json)   (user-visible)
-Progression    reserved: schema to be specified (D10)
+ProgressTrack  id, name, description, status, review_status, origin, created_at, updated_at   (D10)
+ProgressSkill  id, track_id, name, description, status, review_status, origin, …
+ProgressQuest  id, track_id, skill_id?, title, criteria, difficulty(1–5), cadence(once|daily|weekly),
+               due_on?, status(active|completed|archived), review_status, origin, …
+ProgressEntry  id, track_id, skill_id?, quest_id?, kind(assessment|completion|progress), note, xp,
+               level?, period?, review_status, origin, conversation_id?, message_id?, …
+               (contracts/progression-spec.md; XP and levels are computed, never stored)
 ```
 
 * **Derived data is rebuildable**: FTS indexes and embeddings are not exported. They
