@@ -68,3 +68,17 @@ describe("Settings (iPhone)", () => {
     expect(screen.getByText("built into the engine")).toBeTruthy();
   });
 });
+
+describe("Audit log (T14)", () => {
+  it("shows a redirected download hop as redirected, with where it went, not as a failure", async () => {
+    await mount(<SettingsScreen />, {
+      seed: async (r) => {
+        await r.audit("egress", { url: "https://huggingface.co/m/resolve/abc/model.safetensors", method: "GET", purpose: "mlx:download", locality: "internet", outcome: "redirected", status: 302, to: "https://cas-bridge.xethub.hf.co/x" });
+        await r.audit("egress", { url: "https://cas-bridge.xethub.hf.co/x", method: "GET", purpose: "mlx:download", locality: "internet", outcome: "sent", status: 200 });
+      },
+    });
+    expect(await screen.findByText("Redirected GET https://huggingface.co/m/resolve/abc/model.safetensors → https://cas-bridge.xethub.hf.co/x (mlx:download, 302)")).toBeTruthy();
+    expect(screen.getByText("Sent GET https://cas-bridge.xethub.hf.co/x (mlx:download, 200)")).toBeTruthy();
+    expect(screen.queryByText(/^Failed GET/)).toBeNull();
+  });
+});

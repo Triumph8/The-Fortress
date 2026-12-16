@@ -290,8 +290,17 @@ ad8f0b3, iPhone build run 49567650306):
 * 2026-12-16, as the owner reported them: the app installs and runs; Command and chat work; Progress
   works; Qwen3 (MLX) downloaded and answers in Airplane Mode. So T5 passes, and T14's central claim
   holds: an MLX model runs on the device with no network.
-* Not yet reported: T14's Stop, audit-log and delete steps; T15's System-session proposals and
-  export; T7, T12 and T13.
+* 2026-12-16, later: Stop ends an MLX reply. T13 passes: a memory proposed through the tool, after
+  the owner allowed it, was saved under Preferences. T15 passes: in a System session the model
+  proposed a quest, and the export completed.
+* Found on the device and fixed afterwards: the iPhone's audit log showed each redirected download hop
+  (Hugging Face sends every file request on to its file server) as "Failed"; it now reads
+  "Redirected … → …". Importing a file that is not a `.fortress` export in *Settings → Your data*
+  (for example a PDF meant for the Library) said only "not a Fortress export"; it now says what the
+  file is and points to *Library → Import documents*.
+* Still open: T14's audit-log check (with the new labels) and deleting the model (*Settings →
+  On-device models → Delete…*); T12 (documents through *Library → Import documents*, then an export
+  re-imported in *Settings → Your data*); T7.
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 

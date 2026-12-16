@@ -42,7 +42,7 @@ describe("Your data (iPhone)", () => {
     const { files, runtime } = await mount(<SettingsScreen />);
     files.next = [{ name: "broken.fortress", bytes: new Uint8Array([0x50, 0x4b, 1, 2, 3]), mediaType: "application/zip" }];
     await fireEvent.press(await screen.findByRole("button", { name: "Import a file…" }));
-    expect(await screen.findByText("This is not a Fortress export (.fortress) file.")).toBeTruthy();
+    expect(await screen.findByText(/^This is not a Fortress export \(\.fortress\) file\. Only files made with Settings/)).toBeTruthy();
     expect(screen.queryByLabelText("Import preview")).toBeNull();
     expect(await runtime.store.listConversations()).toEqual([]);
   });

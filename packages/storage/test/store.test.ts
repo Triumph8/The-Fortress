@@ -99,8 +99,23 @@ describe("export and import (acceptance 7, 8)", () => {
     expect(await store.exportData()).toEqual(before);
   });
 
-  it("a non-zip file is reported clearly", () => {
-    expect(() => unzipBundle(new TextEncoder().encode("hello"))).toThrow(BundleReadError);
+  it("a file that is not an export says what it is and where documents go (T12)", () => {
+    const msg = (bytes: Uint8Array) => {
+      try {
+        unzipBundle(bytes);
+      } catch (e) {
+        expect(e).toBeInstanceOf(BundleReadError);
+        return (e as Error).message;
+      }
+      throw new Error("no error");
+    };
+    expect(msg(new TextEncoder().encode("hello"))).toMatch(/^This is not a Fortress export \(\.fortress\) file\. Only files made with Settings → Your data → Export/);
+    expect(msg(new Uint8Array())).toMatch(/it is empty \(0 bytes\)/);
+    expect(msg(new TextEncoder().encode("%PDF-1.7\n…"))).toMatch(/it is a PDF\. To add documents.*Library → Import documents/);
+    expect(msg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toMatch(/it is an image\./);
+    expect(msg(new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypheic"), 0, 0]))).toMatch(/it is an image\./);
+    expect(msg(zipBundle({ "word/document.xml": "<w:document/>", "[Content_Types].xml": "<Types/>" }))).toMatch(/it is a Word document\./);
+    expect(msg(zipBundle({ "notes.txt": "hi" }))).toMatch(/Only files made with Settings/);
   });
 
   it("exports contain no audit events or secrets", async () => {

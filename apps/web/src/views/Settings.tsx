@@ -378,6 +378,7 @@ function bundleSummary(data: BundleData) {
 /* -------------------------------------------------------------------- audit */
 const describe = (e: AuditEvent) => {
   const d = e.detail as Record<string, unknown>;
+  if (e.kind === "egress" && d.outcome === "redirected") return `Redirected ${d.method} ${d.url} → ${d.to} (${d.purpose}${d.status ? `, ${d.status}` : ""})`;
   if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
   if (e.kind === "data" && typeof d.action === "string" && d.action.startsWith("knowledge.")) {
     const what: Record<string, string> = {
