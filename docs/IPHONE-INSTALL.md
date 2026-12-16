@@ -237,7 +237,8 @@ Each build runs three jobs on GitHub's macOS servers:
     details, a password-protected PDF, a rotated page, and text recognition on an image and on a
     scanned page.
   - Embeddings: the built-in English sentence embedding, and that related sentences come out closer
-    than unrelated ones.
+    than unrelated ones. Apple's contextual embedding too: if that Mac has it downloaded, the same
+    check; if not, that the app refuses clearly and asks for the download.
 
 The screenshots are kept with the run as the **simulator-screenshots** artifact. A simulator is not
 your iPhone: the first install on the device is still the real test.

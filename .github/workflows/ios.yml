@@ -8,7 +8,9 @@
 #                text read from them appears as annotations on the run.
 #   swift      - the Swift core of each native module, built and tested on its own with
 #                `swift test`: Apple's model (FoundationModels, M3), documents (PDFKit text and
-#                Vision text recognition, M4) and sentence embeddings (NaturalLanguage, M4).
+#                Vision text recognition, M4) and sentence embeddings (NaturalLanguage, M4; Apple's
+#                contextual embedding, D20).
+# Jobs that GitHub cancels for want of a free Mac are re-run by ios-retry.yml (on main).
 # Scripts: apps/mobile/ios-ci/.
 name: iPhone build
 
