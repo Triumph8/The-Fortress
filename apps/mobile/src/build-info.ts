@@ -7,7 +7,7 @@
 import type { FoundationModelsBridge, FoundationModelsStatus, MlxBridge, MlxStatus } from "@fortress/providers";
 import type { SqlDriver } from "@fortress/storage";
 import type { Documents, DocumentsStatus } from "./documents.ts";
-import type { EmbeddingLanguage, OnDeviceEmbeddings } from "./embeddings.ts";
+import type { ContextualLanguage, EmbeddingLanguage, OnDeviceEmbeddings } from "./embeddings.ts";
 
 export interface BuildInfo {
   engine: string;
@@ -20,6 +20,8 @@ export interface BuildInfo {
   documents: DocumentsStatus | { error: string } | null;
   /* null: the embeddings module is not in this build. */
   embeddings: EmbeddingLanguage[] | { error: string } | null;
+  /* Apple's contextual embedding (D20); null when the module is not in this build. */
+  contextual: ContextualLanguage[] | { error: string } | null;
   /* null: the MLX module is not in this build. */
   mlx: MlxStatus | { availability: "error"; reason: string } | null;
 }
@@ -27,7 +29,7 @@ export interface BuildInfo {
 export async function readBuildInfo(
   driver: SqlDriver, textDecoding: BuildInfo["textDecoding"], foundationModels: FoundationModelsBridge | null = null,
   documents: Pick<Documents, "status"> | null = null,
-  embeddings: Pick<OnDeviceEmbeddings, "languages"> | null = null,
+  embeddings: (Pick<OnDeviceEmbeddings, "languages"> & Partial<Pick<OnDeviceEmbeddings, "contextualLanguages">>) | null = null,
   mlx: Pick<MlxBridge, "status"> | null = null,
 ): Promise<BuildInfo> {
   const engine = "HermesInternal" in globalThis ? "Hermes" : "not Hermes";
@@ -46,7 +48,9 @@ export async function readBuildInfo(
   if (documents) docs = await documents.status().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
   let langs: BuildInfo["embeddings"] = null;
   if (embeddings) langs = await embeddings.languages().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  let contextual: BuildInfo["contextual"] = null;
+  if (embeddings?.contextualLanguages) contextual = await embeddings.contextualLanguages().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
   let mlxStatus: BuildInfo["mlx"] = null;
   if (mlx) mlxStatus = await mlx.status().catch((e: unknown) => ({ availability: "error" as const, reason: e instanceof Error ? e.message : String(e) }));
-  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs, mlx: mlxStatus };
+  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs, contextual, mlx: mlxStatus };
 }

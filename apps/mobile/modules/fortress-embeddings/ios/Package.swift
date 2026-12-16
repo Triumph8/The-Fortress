@@ -6,7 +6,7 @@ import PackageDescription
 
 let package = Package(
   name: "FortressEmbedCore",
-  platforms: [.macOS(.v13), .iOS(.v16)],
+  platforms: [.macOS(.v14), .iOS(.v17)],
   targets: [
     .target(name: "FortressEmbedCore", path: "Core"),
     .testTarget(name: "FortressEmbedCoreTests", dependencies: ["FortressEmbedCore"], path: "Tests/FortressEmbedCoreTests"),

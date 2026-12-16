@@ -110,7 +110,7 @@ habits and learning, not professional advice.
 **Decision (owner, 2026-12-16):** "Add it." *Settings → Audit log → Clear audit log…*, in both apps, asks first and then deletes every entry except the record of the newest full export (the Dashboard's backup reminder reads it), and adds one entry saying the log was cleared and how many entries were deleted. So the log never loses history silently. *Delete all data* still empties it completely.
 **Status:** built.
 
-## D20. Semantic search on the iPhone (proposed 2026-12-16, waiting for the owner)
+## D20. Semantic search on the iPhone (decided by the owner 2026-12-16: option a)
 **Context:** the approved M4 design uses the sentence embedding built into iOS
 (`NLEmbedding.sentenceEmbedding`), so nothing is downloaded. On the owner's iPhone 15 Pro (iOS 26) the
 system has none for any language, so the Library can offer semantic search only through an
@@ -128,4 +128,7 @@ matching, more work (a new model type in the MLX module).
 (c) **No change:** keyword search on the phone; semantic search only with LM Studio on the local network.
 **Recommendation:** (a) first, since it is the smallest change and was already planned; (b) if its
 results prove too weak.
-**Status:** proposed.
+**Decision (owner, 2026-12-16):** (a). Built: *Library → Semantic search → On this iPhone · English
+(Apple contextual)*, with *Download Apple's English embedding…* (asks first, refused while Internet
+is off, request and outcome in the audit log), then *Build semantic index*.
+**Status:** decided (a); built, device test pending.

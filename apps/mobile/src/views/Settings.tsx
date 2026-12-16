@@ -428,6 +428,13 @@ const describe = (e: AuditEvent) => {
   const d = e.detail as Record<string, unknown>;
   if (e.kind === "egress" && d.outcome === "redirected") return `Redirected ${d.method} ${d.url} → ${d.to} (${d.purpose}${d.status ? `, ${d.status}` : ""})`;
   if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
+  if (e.kind === "data" && d.action === "embedding-download") {
+    const what: Record<string, string> = {
+      requested: "download requested from Apple (iOS makes it)", downloaded: "downloaded", "not-available": "Apple had nothing to download",
+      failed: `download failed (${d.error})`, blocked: "download blocked: Internet is switched off",
+    };
+    return `Apple's ${languageName(String(d.language))} embedding: ${what[String(d.outcome)] ?? d.outcome}`;
+  }
   if (e.kind === "data" && d.action === "audit-cleared") return `Audit log cleared by you (${d.removed} entr${d.removed === 1 ? "y" : "ies"} deleted; the last export's record was kept)`;
   if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
   return JSON.stringify(d);
@@ -489,11 +496,15 @@ function documentsText(st: BuildInfo["documents"]): string {
   return `PDF text and text recognition on this iPhone · ${st.languages.length} recognition languages`;
 }
 
-function embeddingsText(st: BuildInfo["embeddings"]): string {
+function embeddingsText(st: BuildInfo["embeddings"], ctx: BuildInfo["contextual"] = null): string {
   if (!st) return "not in this build: semantic search needs a local server";
   if ("error" in st) return `could not check: ${st.error}`;
-  if (!st.length) return "none built into this iPhone's iOS";
-  return `built into iOS: ${st.map((l) => languageName(l.code)).join(", ")}`;
+  const base = st.length ? `built into iOS: ${st.map((l) => languageName(l.code)).join(", ")}` : "none built into this iPhone's iOS";
+  if (!ctx) return base;
+  if ("error" in ctx) return `${base} · Apple contextual: could not check (${ctx.error})`;
+  if (!ctx.length) return base; // a build without the contextual embedding
+  const ready = ctx.filter((l) => l.assets);
+  return `${base} · Apple contextual: ${ready.length ? `downloaded for ${ready.map((l) => languageName(l.code)).join(", ")}` : "available to download (Library → Semantic search)"}`;
 }
 
 const MLX_REASON: Record<string, string> = {
@@ -524,7 +535,7 @@ function Build() {
     ["Full-text search (FTS5)", info.fts5 ? "works" : "missing: the library's keyword search will not work"],
     ["Apple on-device model", appleText(info.appleModel)],
     ["Documents (PDF, OCR)", documentsText(info.documents)],
-    ["Sentence embeddings", embeddingsText(info.embeddings)],
+    ["Sentence embeddings", embeddingsText(info.embeddings, info.contextual)],
     ["MLX models", mlxText(info.mlx)],
   ] : [];
   return (

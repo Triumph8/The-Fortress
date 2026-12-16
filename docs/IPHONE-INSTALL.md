@@ -65,7 +65,8 @@ and works offline.
    - **Full-text search (FTS5):** should say "works". The library's keyword search needs it.
    - **Documents (PDF, OCR):** should say "PDF text and text recognition on this iPhone" with a
      number of recognition languages.
-   - **Sentence embeddings:** the languages iOS has built in for semantic search (English at least).
+   - **Sentence embeddings:** the languages iOS has built in for semantic search (on iOS 26 often
+     none), then whether Apple's contextual embedding is downloaded.
 3. Add the **test provider** in Settings and send a message in Command. It replies word by word, with
    no network.
 4. Force-quit the app and open it again. The conversation is still there.
@@ -80,8 +81,12 @@ These work offline too (acceptance test T12 in [MIGRATION-RN-EXPO.md](MIGRATION-
    pages without text.
 2. Search the library for a word from one of them; tap a result to inspect the document and its
    passages.
-3. **Library → Semantic search → On this iPhone · English → Save → Build semantic index.** Then a
-   search finds passages with similar meaning too ("keyword + semantic").
+3. **Library → Semantic search.** If iOS has a built-in embedding, choose **On this iPhone · English**,
+   then **Build semantic index**. Otherwise choose **On this iPhone · English (Apple contextual)**:
+   switch **Internet** on in Settings → Network, tap **Download Apple's English embedding…** and
+   confirm (iOS downloads it from Apple, once), then **Build semantic index**. You can switch
+   Internet off again afterwards. A search then finds passages with similar meaning too
+   ("keyword + semantic").
 4. In **Command → Options**, set **Library** to *All collections* and ask about something in your
    files. The passages used appear under the reply as **Sources from your library**.
 5. **Settings → Your data → Export everything** opens the share sheet: save the `.fortress` file to
@@ -195,7 +200,8 @@ LM Studio is optional; the app works without it.
 | Maximum number of apps / app IDs | A free Apple ID allows 3 sideloaded apps at a time and a few new app IDs a week. Remove another sideloaded app, or wait a few days. |
 | Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
 | A photo or scan imports as "Needs OCR" | This build's **Documents** row says whether text recognition is in the app. If it is and the import still fails, the document's notes give the reason. |
-| Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has. If none, use LM Studio on your network instead. |
+| Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has, built in and Apple contextual. If neither, use LM Studio on your network instead. |
+| The Apple contextual download fails | Internet must be on in Settings → Network, and the iPhone online; the audit log shows the outcome. Try again later: iOS fetches it from Apple. |
 | The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |
 
 ## How the build is checked before you get it

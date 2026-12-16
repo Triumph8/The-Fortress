@@ -1,6 +1,6 @@
-# On-device sentence embeddings for The Fortress's semantic search: Apple's NaturalLanguage
-# framework, using only the embeddings iOS already has. Nothing is downloaded (a language iOS has
-# no embedding for is simply not offered) and nothing leaves the device.
+# On-device embeddings for The Fortress's semantic search: Apple's NaturalLanguage framework.
+# The sentence embeddings iOS already has, and Apple's contextual embedding, whose files iOS fetches
+# from Apple only when the owner asks (decision D20). No library text leaves the device.
 Pod::Spec.new do |s|
   s.name           = 'FortressEmbeddings'
   s.version        = '0.5.0'
@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.license        = { :type => 'Private', :text => 'Part of The Fortress.' }
   s.author         = 'The Fortress'
   s.homepage       = 'https://github.com/Triumph8/The-Fortress'
-  s.platforms      = { :ios => '16.4' }
+  s.platforms      = { :ios => '17.0' }
   s.swift_version  = '5.9'
   s.source         = { :git => 'https://github.com/Triumph8/The-Fortress.git' }
   s.static_framework = true

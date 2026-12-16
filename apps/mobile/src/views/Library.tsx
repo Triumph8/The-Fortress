@@ -10,7 +10,7 @@ import { SUPPORTED_DESCRIPTION } from "@fortress/ingest";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText, fileStamp, formatBytes, formatWhen, safeFileName, useApp } from "../context.ts";
-import { type EmbeddingLanguage, languageName, ON_DEVICE_PREFIX } from "../embeddings.ts";
+import { type ContextualLanguage, contextualCode, contextualId, type EmbeddingLanguage, languageName, ON_DEVICE_PREFIX } from "../embeddings.ts";
 import { Button, Choice, Confirm, Fact, Field, Muted, Notice, Panel, Passage, SectionLabel, Tag, styles as kit } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
@@ -482,6 +482,7 @@ function Semantic() {
   const { runtime, version, changed } = useApp();
   const [servers, setServers] = useState<ProviderConfig[]>([]);
   const [languages, setLanguages] = useState<EmbeddingLanguage[]>([]);
+  const [contextual, setContextual] = useState<ContextualLanguage[]>([]);
   const [choice, setChoice] = useState("");
   const [model, setModel] = useState("");
   const [status, setStatus] = useState("");
@@ -492,6 +493,7 @@ function Semantic() {
     const configs = (await runtime.store.listProviderConfigs()).filter((c) => c.kind === "openai-compatible" && classifyEndpoint(c.endpoint) !== "internet");
     setServers(configs);
     setLanguages(runtime.embeddings ? await runtime.embeddings.languages().catch(() => []) : []);
+    setContextual(runtime.embeddings ? await runtime.embeddings.contextualLanguages().catch(() => []) : []);
     const id = (await runtime.settings()).embedding_provider_id as string | null;
     setChoice(id ?? "");
     const current = configs.find((c) => c.id === id);
@@ -525,9 +527,26 @@ function Semantic() {
     changed();
   };
 
+  // Apple's contextual embedding (D20): English, and any other language whose files iOS already has.
+  const offered = contextual.filter((l) => l.assets || l.code === "en");
+  const ctxCode = contextualCode(choice);
+  const ctxLang = ctxCode === null ? null : contextual.find((l) => l.code === ctxCode) ?? null;
+  const needsDownload = ctxLang !== null && !ctxLang.assets;
+  const download = async () => {
+    if (!ctxLang) return;
+    setBusy(true);
+    setResult(null);
+    await persist(); // the choice on screen, so the reload that follows keeps it
+    const r = await runtime.requestEmbeddingAssets(ctxLang.code);
+    setBusy(false);
+    const name = languageName(ctxLang.code);
+    setResult(!r.ok ? r.message : r.available ? `Apple's ${name} embedding is on this iPhone. Tap Build semantic index.` : `iOS reported that Apple has no ${name} embedding to download.`);
+    changed();
+  };
   const options = [
     { value: "", label: "Off" },
     ...languages.map((l) => ({ value: `${ON_DEVICE_PREFIX}${l.code}`, label: `On this iPhone · ${languageName(l.code)}` })),
+    ...offered.map((l) => ({ value: contextualId(l.code), label: `On this iPhone · ${languageName(l.code)} (Apple contextual)` })),
     ...servers.map((x) => ({ value: x.id, label: x.display_name })),
   ];
   const server = servers.some((x) => x.id === choice);
@@ -535,10 +554,11 @@ function Semantic() {
     <Panel label="Semantic search">
       <SectionLabel>Semantic search (optional)</SectionLabel>
       <Muted small>
-        Keyword search always works offline. Semantic search also finds passages with similar meaning. On this iPhone it uses the sentence
-        embedding built into iOS for the language you choose: nothing is downloaded and no text leaves the phone; passages in other
-        languages are still found by keywords. Or use an embedding model on a server you run, such as LM Studio: library text is then only
-        sent to servers on your local network, through the same network switches and audit log as chat.
+        Keyword search always works offline. Semantic search also finds passages with similar meaning. On this iPhone it uses a sentence
+        embedding built into iOS, if iOS has one, or Apple's contextual embedding, whose files iOS downloads from Apple once when you ask
+        (Internet must be on). Either way no library text leaves the phone; passages in other languages are still found by keywords. Or
+        use an embedding model on a server you run, such as LM Studio: library text is then only sent to servers on your local network,
+        through the same network switches and audit log as chat.
       </Muted>
       <Text style={s.body} accessibilityLabel="Semantic search status">{status}</Text>
       {result ? <Text style={s.body} accessibilityLabel="Semantic index result">{result}</Text> : null}
@@ -553,9 +573,21 @@ function Semantic() {
         <>
           <Choice label="Semantic index from" value={choice} options={options} onChange={setChoice} />
           {server ? <Field label="Embedding model" placeholder="e.g. text-embedding-nomic-embed-text-v1.5" value={model} onChangeText={setModel} /> : null}
+          {needsDownload && ctxLang ? (
+            <>
+              <Muted small>Apple's {languageName(ctxLang.code)} embedding is not on this iPhone yet.</Muted>
+              <Confirm
+                title={busy ? "Downloading…" : `Download Apple's ${languageName(ctxLang.code)} embedding…`}
+                label={`Download Apple's ${languageName(ctxLang.code)} embedding`}
+                confirm="Download"
+                warning={`iOS will download this embedding from Apple; iOS decides its size and makes the download itself, so the audit log records your request and the result, not the addresses. Internet must be on in Settings → Network. Your library text is not sent anywhere.`}
+                onConfirm={download}
+              />
+            </>
+          ) : null}
           <View style={kit.row}>
             <Button small title="Save" label="Save semantic search" onPress={() => void save()} />
-            <Button small tone="ghost" title={busy ? "Building…" : "Build semantic index"} disabled={busy || !choice} onPress={() => void build()} />
+            <Button small tone="ghost" title={busy ? "Working…" : "Build semantic index"} disabled={busy || !choice || needsDownload} onPress={() => void build()} />
           </View>
         </>
       )}

@@ -119,3 +119,65 @@ describe("on-device semantic search (iPhone)", () => {
     await waitFor(() => expect(screen.getByText("none built into this iPhone's iOS")).toBeTruthy());
   });
 });
+
+/* Apple's contextual embedding (D20), scripted: its files start missing; asking for them is
+   refused while Internet is off, then fetched after Confirm; the index then builds and searches
+   with no request from the app, and the audit log records the request and outcome. */
+describe("Apple's contextual embedding (iPhone, D20)", () => {
+  function contextualNative() {
+    let assets = false;
+    const base = scripted({ languages: jest.fn(async () => []) });
+    return Object.assign(base, {
+      contextualLanguages: jest.fn(async () => [{ code: "en", dimension: 16, revision: 3, assets, maxTokens: 256, model: "latn" }]),
+      requestContextualAssets: jest.fn(async (_language: string) => { assets = true; return { ok: true as const, available: true }; }),
+      embedContextual: jest.fn(async (texts: string[]) => ({ ok: true as const, dimension: 16, revision: 3, vectors: texts.map(vec) })),
+    });
+  }
+
+  it("downloads only with Internet on and after Confirm, then builds and searches offline", async () => {
+    const native = contextualNative();
+    const { runtime, transport } = await mount(<LibraryScreen />, {
+      embeddings: embeddingsOver(native),
+      seed: async (r) => {
+        const [col] = await r.store.listCollections();
+        await r.knowledge.importFile(col!.id, { name: "cabin.md", bytes: new TextEncoder().encode(NOTES), mediaType: "text/markdown" });
+      },
+    });
+    await fireEvent.press(await screen.findByRole("radio", { name: "On this iPhone · English (Apple contextual)" }));
+    expect(screen.getByRole("button", { name: "Build semantic index" })).toBeDisabled();
+
+    // Internet off (the default): refused, nothing asked of iOS.
+    await fireEvent.press(screen.getByRole("button", { name: "Download Apple's English embedding" }));
+    expect(screen.getByText(/iOS will download this embedding from Apple/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText(/Internet access is switched off/)).toBeTruthy();
+    expect(native.requestContextualAssets).not.toHaveBeenCalled();
+
+    await runtime.store.setSetting("network.internet.enabled", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Download Apple's English embedding" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText("Apple's English embedding is on this iPhone. Tap Build semantic index.")).toBeTruthy();
+    expect(native.requestContextualAssets).toHaveBeenCalledWith("en");
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Build semantic index" })).not.toBeDisabled());
+    await fireEvent.press(screen.getByRole("button", { name: "Build semantic index" }));
+    expect(await screen.findByText("Added vectors for 1 passage.")).toBeTruthy();
+    expect((await runtime.settings()).embedding_provider_id).toBe("on-device:contextual:en");
+    const r = await runtime.knowledge.search("heat", {}, 5);
+    expect(r.mode).toBe("hybrid");
+    expect(r.hits[0]?.chunk.text).toContain("keeps the cabin warm");
+    expect(transport).not.toHaveBeenCalled();
+    const outcomes = (await runtime.store.listAudit(50)).filter((e) => e.detail.action === "embedding-download").map((e) => e.detail.outcome);
+    expect(outcomes).toEqual(["downloaded", "requested", "blocked"]);
+  });
+
+  it("says when the files are missing, and Settings → This build reports it", async () => {
+    const access = await embeddingsOver(contextualNative()).access("on-device:contextual:en");
+    expect(access).toEqual({ available: false, reason: "Apple's English embedding is not downloaded yet. Download it in the Library (Internet must be on)." });
+    const old = await embeddingsOver(scripted()).access("on-device:contextual:en"); // a build without the contextual functions
+    expect(old.available).toBe(false);
+
+    await mount(<SettingsScreen focus="build" />, { embeddings: embeddingsOver(contextualNative()) });
+    await waitFor(() => expect(screen.getByText("none built into this iPhone's iOS · Apple contextual: available to download (Library → Semantic search)")).toBeTruthy());
+  });
+});

@@ -190,6 +190,10 @@ instead. That is the sentence embedding iOS already has for each language, so no
 downloaded. `NLContextualEmbedding` needs its assets downloaded from Apple first
 (`requestAssets`), which would have to be an explicit user action through the Internet switch. It
 can be added later as an opt-in if the built-in embedding proves too weak.
+*Added (D20, owner's choice 2026-12-16):* the iPhone 15 Pro's iOS 26 has no built-in sentence
+embedding, so `NLContextualEmbedding` is now offered as that opt-in: the Library downloads its files
+only after the owner confirms and with the Internet switch on (iOS makes the download; the audit log
+records the request and outcome), and a passage's vector is the mean of its token vectors.
 
 **`fortress-mlx`**: MLX Swift LM; model download is an explicit user action with size
 warning, through the internet switch; memory limits documented (3B 4-bit ≈ 2 GB).

@@ -9,7 +9,7 @@ import {
   isoFromMs, KnowledgeService, LegacyImportError, type LegacyNote, MemoryService, type MergeStrategy, parseBundle, type ParseResult,
   PersonalityService, type ProviderConfig, type ProviderStatus, type ResponseSchema, type Settings, withDefaults,
   builtinTools, localDate, ProgressionService, progressionTools, type McpServer, type ToolDefinition, type ToolSource,
-  systemStatus, type SystemStatus,
+  systemStatus, type SystemStatus, checkPolicy,
 } from "@fortress/core";
 import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
@@ -18,7 +18,7 @@ import { MlxModels, type ModelFs } from "./mlx-models.ts";
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
 import type { DeviceFiles } from "./device-files.ts";
-import { isOnDevice, type OnDeviceEmbeddings } from "./embeddings.ts";
+import { type AssetsResult, isOnDevice, type OnDeviceEmbeddings } from "./embeddings.ts";
 
 export interface ProviderView {
   config: ProviderConfig;
@@ -232,6 +232,21 @@ export class Runtime {
       return this.embeddings.access(id);
     }
     return embeddingAccess(await this.store.getProviderConfig(id), this.egress);
+  }
+
+  /* Apple's contextual embedding (D20): iOS fetches its files from Apple when they are missing, so
+     this runs only with the Internet switch on, after the Library asked the owner. iOS makes the
+     download itself, so the audit log records the request and its outcome, not addresses. */
+  async requestEmbeddingAssets(code: string): Promise<AssetsResult> {
+    if (!this.embeddings) return { ok: false, message: "On-device embeddings are not in this build of the app." };
+    if (!checkPolicy("internet", await this.settings()).allowed) {
+      await this.audit("data", { action: "embedding-download", language: code, outcome: "blocked" });
+      return { ok: false, message: "Internet access is switched off in Settings → Network. Switch it on to download Apple's embedding, then switch it off again if you like." };
+    }
+    await this.audit("data", { action: "embedding-download", language: code, outcome: "requested" });
+    const r = await this.embeddings.requestAssets(code).catch((e: unknown): AssetsResult => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
+    await this.audit("data", { action: "embedding-download", language: code, outcome: r.ok ? (r.available ? "downloaded" : "not-available") : "failed", ...(r.ok ? {} : { error: r.message }) });
+    return r;
   }
 
   /* ------------------------------------------------ export and import (same as the web app) */

@@ -40,3 +40,32 @@ final class EmbedTests: XCTestCase {
     XCTAssertThrowsError(try NLEmbed.embed(["x"], language: "tlh")) { XCTAssertEqual($0 as? NLEmbedError, .unavailable("tlh")) }
   }
 }
+
+// Apple's contextual embedding (D20). GitHub's Macs may not have its files; the test does not
+// download them (that is the owner's choice on the iPhone), so with no files it checks the refusal.
+final class ContextualTests: XCTestCase {
+  func testContextualEmbedding() throws {
+    let langs = NLContextual.languages()
+    print("::notice title=NaturalLanguage contextual embeddings::\(langs.map { "\($0.code) (\($0.dimension)d, r\($0.revision), \($0.assets ? "files on device" : "not downloaded"), \($0.model))" }.joined(separator: ", "))")
+    guard let en = langs.first(where: { $0.code == "en" }) else { throw XCTSkip("no contextual embedding for English on this system") }
+    guard en.assets else {
+      XCTAssertThrowsError(try NLContextual.embed(["x"], language: "en")) { XCTAssertEqual($0 as? NLEmbedError, .notDownloaded("en")) }
+      return
+    }
+    let r = try NLContextual.embed([
+      "How do I keep water from freezing in winter?",
+      "Insulate the water tank so it does not freeze in the cold.",
+      "The novel's hero sails to a distant island.",
+      "  ",
+    ], language: "en")
+    XCTAssertTrue(r.vectors.allSatisfy { $0.count == en.dimension })
+    let related = cosine(r.vectors[0], r.vectors[1]), unrelated = cosine(r.vectors[0], r.vectors[2])
+    print("::notice title=Contextual similarity::related=\(String(format: "%.3f", related)) unrelated=\(String(format: "%.3f", unrelated)) dims=\(en.dimension)")
+    XCTAssertGreaterThan(related, unrelated)
+    XCTAssertEqual(r.vectors[3], [Double](repeating: 0, count: en.dimension))
+  }
+
+  func testUnknownLanguageIsRefused() {
+    XCTAssertThrowsError(try NLContextual.embed(["x"], language: "tlh")) { XCTAssertEqual($0 as? NLEmbedError, .unavailable("tlh")) }
+  }
+}

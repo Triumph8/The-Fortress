@@ -14,10 +14,12 @@ public struct NLEmbedLanguage: Equatable {
 
 public enum NLEmbedError: Error, Equatable {
   case unavailable(String)
+  case notDownloaded(String)
 
   public var message: String {
     switch self {
     case let .unavailable(code): return "This device has no built-in sentence embedding for \(code)."
+    case let .notDownloaded(code): return "Apple's \(code) embedding is not downloaded yet. Download it in the Library (Internet must be on)."
     }
   }
 }
