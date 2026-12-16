@@ -156,6 +156,29 @@ function Editor({ id, activeId, onSelect, run }: { id: string; activeId: string;
       await load();
     }, "Saved as a new version. The next reply uses it.");
 
+  // A personality file loaded into this personality as its next version (earlier versions stay, and can be restored).
+  const loadVersion = async () => {
+    if (!runtime.files) return run(async () => { throw new Error("Choosing files is not available in this build."); });
+    let file;
+    try {
+      file = (await runtime.files.pick({ multiple: false, types: ["application/json"] }))?.[0];
+    } catch (e) {
+      return run(async () => { throw e; });
+    }
+    if (!file) return;
+    const picked = file;
+    await run(async () => {
+      const text = decodeUtf8(picked.bytes);
+      if (text === null) throw new Error("This file is not a text file, so it cannot be a personality export.");
+      const parsed = parsePersonalityExport(text);
+      if (parsed.kind !== personality.kind) {
+        throw new Error(`This file holds ${parsed.kind === "core" ? "a core personality" : "an agent"}, and this is ${isAgent ? "an agent" : "a core personality"}. Use Import a personality… to add it separately.`);
+      }
+      await runtime.personalities.save(id, parsed.document, `Loaded from ${picked.name}`);
+      await load();
+    }, "Loaded as a new version. The next reply uses it; earlier versions are listed below and can be restored.");
+  };
+
   const exportIt = () =>
     run(async () => {
       if (!runtime.files) throw new Error("Sharing is not available in this build.");
@@ -172,6 +195,7 @@ function Editor({ id, activeId, onSelect, run }: { id: string; activeId: string;
       <Muted small>{`${isAgent ? "Agent · inherits the core identity" : "Core personality"} · version ${personality.active_version}`}</Muted>
       <View style={kit.row}>
         <Button small tone="ghost" title="Export" label={`Export ${personality.name}`} onPress={() => void exportIt()} />
+        <Button small tone="ghost" title="Load a new version from file…" label={`Load a new version of ${personality.name} from a file`} onPress={() => void loadVersion()} />
         {!isAgent && <Button small tone="ghost" title="Duplicate" onPress={() => void run(async () => { const p = await runtime.personalities.create("core", { ...current, name: `${current.name} (copy)` }, null, `Copied from ${personality.name}`); onSelect(p.id); }, "Copied.")} />}
         {id !== activeId && (
           <Confirm

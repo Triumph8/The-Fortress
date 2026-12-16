@@ -2,7 +2,7 @@
    restore an earlier version, create an agent, export through the share sheet and import the file
    back through the picker, and delete only after asking. */
 import { describe, expect, it } from "@jest/globals";
-import { DEFAULT_PERSONALITY_ID, FIXED_GUARDRAILS } from "@fortress/core";
+import { DEFAULT_PERSONALITY_DOCUMENT, DEFAULT_PERSONALITY_ID, exportPersonality, FIXED_GUARDRAILS } from "@fortress/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { PersonalityScreen } from "../src/views/Personality.tsx";
 import { mount } from "./harness.tsx";
@@ -10,6 +10,26 @@ import { mount } from "./harness.tsx";
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole("button", { name }));
 
 describe("Personality (iPhone)", () => {
+  it("loads a personality file as the next version of the core personality, keeping the old one restorable", async () => {
+    const { runtime, files } = await mount(<PersonalityScreen />);
+    const before = await runtime.store.listPersonalityVersions(DEFAULT_PERSONALITY_ID);
+    const doc = { ...DEFAULT_PERSONALITY_DOCUMENT, identity: "You are The Fortress, fused." };
+    files.next = [{ name: "fortress.personality.json", bytes: new TextEncoder().encode(exportPersonality("core", doc)), mediaType: "application/json" }];
+    await fireEvent.press(await screen.findByRole("button", { name: "Load a new version of The Fortress from a file" }));
+    expect(await screen.findByText(/^Loaded as a new version./)).toBeTruthy();
+    const after = await runtime.store.listPersonalityVersions(DEFAULT_PERSONALITY_ID);
+    expect(after.length).toBe(before.length + 1);
+    expect((await runtime.personalities.load(DEFAULT_PERSONALITY_ID)).document.identity).toBe("You are The Fortress, fused.");
+    expect(await runtime.store.listPersonalities()).toHaveLength(1); // no second personality
+    expect(screen.getByRole("button", { name: `Restore version ${before.at(-1)!.version}` })).toBeTruthy();
+
+    // An agent file is refused here rather than replacing the core.
+    files.next = [{ name: "agent.json", bytes: new TextEncoder().encode(exportPersonality("agent", doc)), mediaType: "application/json" }];
+    await fireEvent.press(screen.getByRole("button", { name: "Load a new version of The Fortress from a file" }));
+    expect(await screen.findByText(/^This file holds an agent, and this is a core personality./)).toBeTruthy();
+    expect((await runtime.store.listPersonalityVersions(DEFAULT_PERSONALITY_ID)).length).toBe(after.length);
+  });
+
   it("saves an edit as a new version and restores the earlier one", async () => {
     const { runtime } = await mount(<PersonalityScreen />);
     const identity = await screen.findByLabelText("Core identity");

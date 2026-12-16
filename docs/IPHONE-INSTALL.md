@@ -91,7 +91,9 @@ These work offline too (acceptance test T12 in [MIGRATION-RN-EXPO.md](MIGRATION-
    files. The passages used appear under the reply as **Sources from your library**.
 5. **Settings → Your data → Export everything** opens the share sheet: save the `.fortress` file to
    Files. **Import a file…** with the same file shows what it contains before anything changes.
-6. Memory and Personality: add a memory; edit the personality and save a version.
+6. Memory and Personality: add a memory; edit the personality and save a version. **Load a new version
+   from file…** in the editor takes a personality file (`.personality.json`) as the next version of
+   that personality; earlier versions stay listed under it and can be restored.
 
 ## Apple's on-device model
 
