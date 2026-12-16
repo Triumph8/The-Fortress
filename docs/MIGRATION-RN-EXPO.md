@@ -300,7 +300,11 @@ ad8f0b3, iPhone build run 49567650306):
   file is and points to *Library → Import documents*.
 * Still open: T14's audit-log check (with the new labels) and deleting the model (*Settings →
   On-device models → Delete…*); T12 (documents through *Library → Import documents*, then an export
-  re-imported in *Settings → Your data*); T7.
+  re-imported in *Settings → Your data*).
+* T7 passed on the iPhone 15 Pro (owner, 2026-12-16): Apple's on-device model reported available,
+  replies streamed in Airplane Mode, Stop kept the partial reply, structured output worked, and with
+  Apple Intelligence switched off the app said the model was unavailable and sent nothing elsewhere
+  (this stands in for the ineligible-device case).
 
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
@@ -372,7 +376,7 @@ ad8f0b3, iPhone build run 49567650306):
    LM Studio streaming over Wi-Fi with the local-network prompt.
 6. **M3: Apple Foundation Models.** Phases (a) availability and streaming and (b) structured output
    from §7; (c), the tool bridge, belongs with the tool registry in M5.
-   **Built (2026-12-14), device test pending (T7):**
+   **Built (2026-12-14); T7 passed on the iPhone 2026-12-16:**
    * **Native module** `apps/mobile/modules/fortress-foundation-models` (Expo Modules API, Swift):
      `status`, `start`, `cancel` and an `onEvent` stream per request. The request travels as one JSON
      string. Conversation history becomes a FoundationModels `Transcript` (system messages as
