@@ -298,9 +298,17 @@ ad8f0b3, iPhone build run 49567650306):
   "Redirected … → …". Importing a file that is not a `.fortress` export in *Settings → Your data*
   (for example a PDF meant for the Library) said only "not a Fortress export"; it now says what the
   file is and points to *Library → Import documents*.
-* Still open: T14's audit-log check (with the new labels) and deleting the model (*Settings →
-  On-device models → Delete…*); T12 (documents through *Library → Import documents*, then an export
-  re-imported in *Settings → Your data*).
+* 2026-12-16, build of e2143b5 (iPhone build run 49821486081): T14 passes (the audit log lists each
+  model file request with its redirect; deleting the model freed the space). T12 passes except
+  semantic search: a PDF, a Word file and a photo of a page were imported in Airplane Mode, the
+  photo's text was read by Vision (two passages), search found them, and an export re-imported
+  after its preview. Clearing the audit log (D19) works as specified.
+* Found on the device: *Settings → This build* reports "Sentence embeddings: none built into this
+  iPhone's iOS" on the iPhone 15 Pro, as on the Simulator, so `NLEmbedding.sentenceEmbedding`
+  gives nothing on iOS 26 and the Library can offer only "Off" (or a server on the local network).
+  Semantic search on the iPhone therefore needs another source: proposed as decision D20.
+  Also fixed: *Build semantic index* used the saved choice, so a choice not yet saved built with
+  none; it now saves the choice on screen first (both apps).
 * T7 passed on the iPhone 15 Pro (owner, 2026-12-16): Apple's on-device model reported available,
   replies streamed in Airplane Mode, Stop kept the partial reply, structured output worked, and with
   Apple Intelligence switched off the app said the model was unavailable and sent nothing elsewhere

@@ -109,3 +109,23 @@ habits and learning, not professional advice.
 **Context:** the audit log records every network request, export, import, deletion and tool call. It could not be cleared, while the owner's rules say the user can delete their data. Found during the iPhone tests (T14).
 **Decision (owner, 2026-12-16):** "Add it." *Settings → Audit log → Clear audit log…*, in both apps, asks first and then deletes every entry except the record of the newest full export (the Dashboard's backup reminder reads it), and adds one entry saying the log was cleared and how many entries were deleted. So the log never loses history silently. *Delete all data* still empties it completely.
 **Status:** built.
+
+## D20. Semantic search on the iPhone (proposed 2026-12-16, waiting for the owner)
+**Context:** the approved M4 design uses the sentence embedding built into iOS
+(`NLEmbedding.sentenceEmbedding`), so nothing is downloaded. On the owner's iPhone 15 Pro (iOS 26) the
+system has none for any language, so the Library can offer semantic search only through an
+embedding server on the local network (LM Studio). Keyword search works fully offline either way.
+**Options:**
+(a) **Apple's contextual embedding** (`NLContextualEmbedding`, NaturalLanguage, iOS 17+), the option
+the migration plan already named as a later opt-in. If its files are not on the phone, iOS downloads
+them from Apple after the owner confirms, only with the Internet switch on; the app records the
+request in the audit log, but iOS makes the download itself, so its addresses are not listed there.
+It gives a vector per word; the app averages them into one per passage. It is not trained for
+sentence similarity, so results may be modest.
+(b) **A small embedding model run with MLX**, downloaded from Hugging Face exactly like Qwen: size
+shown first, through the Internet switch, each file request in the audit log, deletable. Better
+matching, more work (a new model type in the MLX module).
+(c) **No change:** keyword search on the phone; semantic search only with LM Studio on the local network.
+**Recommendation:** (a) first, since it is the smallest change and was already planned; (b) if its
+results prove too weak.
+**Status:** proposed.

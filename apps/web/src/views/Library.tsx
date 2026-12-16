@@ -536,16 +536,21 @@ function Semantic() {
     void load();
   }, [load, version]);
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const persist = async () => {
     const server = servers.find((s) => s.id === choice);
     if (server) await runtime.saveProvider({ ...server, options: { ...server.options, embedding_model: model.trim() } });
     await runtime.store.setSetting("embedding_provider_id", choice || null);
+  };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    await persist();
     changed();
   };
 
+  // Building uses the choice on screen: it is saved first, so an unsaved choice cannot build with none.
   const build = async () => {
     setBusy(true);
+    await persist();
     const r = await runtime.knowledge.embedDocument();
     setBusy(false);
     setStatus(r.state === "indexed" ? `Added vectors for ${r.chunks} passages.` : r.state === "error" ? r.message : r.reason);

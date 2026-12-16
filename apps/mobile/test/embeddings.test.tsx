@@ -30,6 +30,20 @@ function scripted(over: Partial<EmbeddingsNative> = {}): EmbeddingsNative {
 const NOTES = "# Cabin\n\nThe stove keeps the cabin warm through the night.";
 
 describe("on-device semantic search (iPhone)", () => {
+  it("builds with the choice on screen even before Save is tapped", async () => {
+    const { runtime } = await mount(<LibraryScreen />, {
+      embeddings: embeddingsOver(scripted()),
+      seed: async (r) => {
+        const [col] = await r.store.listCollections();
+        await r.knowledge.importFile(col!.id, { name: "cabin.md", bytes: new TextEncoder().encode(NOTES), mediaType: "text/markdown" });
+      },
+    });
+    await fireEvent.press(await screen.findByRole("radio", { name: "On this iPhone · English" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Build semantic index" }));
+    expect(await screen.findByText("Added vectors for 1 passage.")).toBeTruthy();
+    expect((await runtime.settings()).embedding_provider_id).toBe("on-device:en");
+  });
+
   it("is absent without the native module", () => {
     expect(nativeEmbeddings(() => null)).toBeNull();
   });

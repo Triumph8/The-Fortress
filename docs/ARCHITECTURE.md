@@ -568,5 +568,6 @@ memory scopes in [memory-spec](../contracts/memory-spec.md), bundle format 2 in
   and fusion with keyword results decides the order. Keyword-only search returns only matches.
 * Plain-text files have no metadata, so their title is the file name until the user
   corrects it.
-* OCR is not implemented. Images and scanned PDFs are kept with status `needs_ocr`.
+* OCR is not implemented in the browser: images and scanned PDFs are kept there with status
+  `needs_ocr`. (The iPhone app reads them with Apple's Vision since M4; T12 passed on the device.)
 * No bulk import was done; only the seven files in `samples/`.
