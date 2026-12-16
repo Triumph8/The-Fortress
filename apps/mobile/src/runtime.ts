@@ -132,6 +132,14 @@ export class Runtime {
     this.listeners.forEach((fn) => fn());
   }
 
+  /* Clears the audit log at the user's request, keeping the last export's record, and records that
+     it was cleared, so the log never silently loses history. */
+  async clearAudit() {
+    const removed = await this.store.clearAudit();
+    await this.audit("data", { action: "audit-cleared", removed });
+    return removed;
+  }
+
   /* Called after every audit event; returns an unsubscribe function. */
   onAudit(fn: () => void) {
     this.listeners.add(fn);

@@ -13,7 +13,7 @@ import type { BuildInfo } from "../build-info.ts";
 import { errorText, fileStamp, useApp } from "../context.ts";
 import { languageName } from "../embeddings.ts";
 import type { ProviderView } from "../runtime.ts";
-import { Button, Choice, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
+import { Button, Choice, Confirm, Field, Muted, Notice, Panel, SectionLabel, SwitchRow, Tag, styles as kit } from "../ui/kit.tsx";
 import { OnDeviceModels } from "./OnDeviceModels.tsx";
 import { ToolServers } from "./ToolServers.tsx";
 import { color, font } from "../ui/theme.ts";
@@ -428,13 +428,15 @@ const describe = (e: AuditEvent) => {
   const d = e.detail as Record<string, unknown>;
   if (e.kind === "egress" && d.outcome === "redirected") return `Redirected ${d.method} ${d.url} → ${d.to} (${d.purpose}${d.status ? `, ${d.status}` : ""})`;
   if (e.kind === "egress") return `${d.outcome === "blocked" ? "Blocked" : d.outcome === "sent" ? "Sent" : "Failed"} ${d.method} ${d.url} (${d.purpose}${d.status ? `, ${d.status}` : ""}${d.error && d.outcome !== "blocked" ? `, ${d.error}` : ""})`;
+  if (e.kind === "data" && d.action === "audit-cleared") return `Audit log cleared by you (${d.removed} entr${d.removed === 1 ? "y" : "ies"} deleted; the last export's record was kept)`;
   if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
   return JSON.stringify(d);
 };
 
 function Audit() {
-  const { runtime, version } = useApp();
+  const { runtime, version, changed } = useApp();
   const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [cleared, setCleared] = useState<string | null>(null);
   useEffect(() => {
     const load = () => void runtime.store.listAudit(50).then(setEvents);
     load();
@@ -443,7 +445,20 @@ function Audit() {
   return (
     <Panel label="Audit log">
       <SectionLabel>Audit log</SectionLabel>
-      <Muted small>Every network request (sent, failed or blocked). Newest first.</Muted>
+      <Muted small>Every network request (sent, failed or blocked) and every export, import and deletion. Newest first.</Muted>
+      {events.length > 0 && (
+        <Confirm title="Clear audit log…" label="Clear audit log" confirm="Clear audit log" warning="Clear the audit log? Deletes every entry except the record of your last export, which the Dashboard uses for its backup reminder, and adds one entry saying the log was cleared. This cannot be undone."
+          onConfirm={async () => {
+            try {
+              const n = await runtime.clearAudit();
+              setCleared(`Audit log cleared: ${n} entr${n === 1 ? "y" : "ies"} deleted.`);
+              changed();
+            } catch (e) {
+              setCleared(`Could not clear the audit log: ${errorText(e)}`);
+            }
+          }} />
+      )}
+      {cleared ? <Notice>{cleared}</Notice> : null}
       {events.length === 0 ? <Muted small>Nothing yet.</Muted> : events.map((e) => (
         <View key={e.id} style={s.audit}>
           <Text style={s.when}>{new Date(e.at).toLocaleString()}</Text>

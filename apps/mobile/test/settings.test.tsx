@@ -82,3 +82,28 @@ describe("Audit log (T14)", () => {
     expect(screen.queryByText(/^Failed GET/)).toBeNull();
   });
 });
+
+describe("Clearing the audit log", () => {
+  it("asks first, keeps the last export's record, and leaves one entry saying it was cleared", async () => {
+    const { runtime } = await mount(<SettingsScreen />, {
+      seed: async (r) => {
+        await r.audit("egress", { url: "https://huggingface.co/a", method: "GET", purpose: "mlx:download", locality: "internet", outcome: "sent", status: 200 });
+        await r.audit("data", { action: "export", counts: {} });
+        await r.audit("egress", { url: "https://huggingface.co/b", method: "GET", purpose: "mlx:download", locality: "internet", outcome: "sent", status: 200 });
+      },
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: "Clear audit log" }));
+    expect(screen.getByText(/^Clear the audit log\? Deletes every entry except the record of your last export/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(await runtime.store.listAudit(50)).toHaveLength(3);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Clear audit log" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Clear audit log" }));
+    expect(await screen.findByText("Audit log cleared: 2 entries deleted.")).toBeTruthy();
+    const left = await runtime.store.listAudit(50);
+    expect(left.map((e) => e.detail.action)).toEqual(["audit-cleared", "export"]);
+    expect(left[0]!.detail.removed).toBe(2);
+    expect(await screen.findByText("Audit log cleared by you (2 entries deleted; the last export's record was kept)")).toBeTruthy();
+    expect((await runtime.store.stats()).lastExport).not.toBeNull();
+  });
+});

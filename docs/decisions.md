@@ -104,3 +104,8 @@ habits and learning, not professional advice.
 **Choice:** GitHub Actions (`.github/workflows/ios.yml`): `expo prebuild` and `xcodebuild` with signing off, plus a Simulator run that starts the app and checks its screens and database. No Expo account, no build quota, no credentials stored anywhere; the owner signs on the PC with Sideloadly (docs/IPHONE-INSTALL.md).
 **Trade-off:** EAS would manage signing and over-the-air updates, but needs an Expo account and, for signed device builds, a paid Apple account. EAS remains possible later without changing the app.
 **Status:** taken as an implementation choice inside the approved M2d; reversible.
+
+## D19. Clearing the audit log (decided by the owner 2026-12-16)
+**Context:** the audit log records every network request, export, import, deletion and tool call. It could not be cleared, while the owner's rules say the user can delete their data. Found during the iPhone tests (T14).
+**Decision (owner, 2026-12-16):** "Add it." *Settings → Audit log → Clear audit log…*, in both apps, asks first and then deletes every entry except the record of the newest full export (the Dashboard's backup reminder reads it), and adds one entry saying the log was cleared and how many entries were deleted. So the log never loses history silently. *Delete all data* still empties it completely.
+**Status:** built.

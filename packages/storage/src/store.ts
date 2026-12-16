@@ -546,6 +546,12 @@ export class SqliteStore implements FortressStore {
       params: [e.id, e.at, e.kind, JSON.stringify(e.detail)],
     }]);
   }
+  async clearAudit() {
+    const keep = "SELECT id FROM audit_events WHERE kind = 'data' AND json_extract(detail, '$.action') = 'export' ORDER BY at DESC, id DESC LIMIT 1";
+    const [row] = await this.db.query(`SELECT COUNT(*) AS n FROM audit_events WHERE id NOT IN (${keep})`);
+    await this.db.batch([{ sql: `DELETE FROM audit_events WHERE id NOT IN (${keep})` }]);
+    return Number(row?.n ?? 0);
+  }
   async listAudit(limit: number) {
     const rows = await this.db.query("SELECT * FROM audit_events ORDER BY at DESC, id DESC LIMIT ?", [Math.max(1, Math.min(limit, 1000))]);
     return rows.map((r): AuditEvent => ({ id: String(r.id), at: String(r.at), kind: r.kind as AuditEvent["kind"], detail: json<Record<string, unknown>>(r.detail, {}) }));

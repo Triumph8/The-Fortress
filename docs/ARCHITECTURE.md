@@ -399,6 +399,8 @@ Every tool declares a **risk class**. Grants are per agent: `allow`, `ask` or `d
 
 * The orchestrator enforces this, not the model. A model cannot grant itself permissions.
 * Approval prompts show the exact action and its arguments, and are recorded in the audit log.
+* The user can clear the audit log after a confirmation; one entry records that it was cleared,
+  and the newest export's record is kept for the backup reminder (decision D19).
 * REA and MCP tools are registered as tools with declared risk classes and localities,
   so they pass through the same permission and egress gates.
 * As built (M5): the rules, defaults and records are in [tools-spec.md](../contracts/tools-spec.md).

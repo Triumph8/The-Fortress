@@ -388,13 +388,26 @@ const describe = (e: AuditEvent) => {
     const extra = [d.filename, d.status, d.chunks !== undefined ? `${d.chunks} passages` : null, d.reason].filter(Boolean).join(", ");
     return `${what[d.action] ?? d.action}${extra ? ` (${extra})` : ""}`;
   }
+  if (e.kind === "data" && d.action === "audit-cleared") return `Audit log cleared by you (${d.removed} entr${d.removed === 1 ? "y" : "ies"} deleted; the last export's record was kept)`;
   if (e.kind === "data") return `Data ${d.action}${d.strategy ? ` (${d.strategy})` : ""}`;
   return JSON.stringify(d);
 };
 
 function Audit() {
-  const { runtime, version } = useApp();
+  const { runtime, version, changed } = useApp();
   const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [cleared, setCleared] = useState<string | null>(null);
+  const clear = async () => {
+    setAsking(false);
+    try {
+      const n = await runtime.clearAudit();
+      setCleared(`Audit log cleared: ${n} entr${n === 1 ? "y" : "ies"} deleted.`);
+      changed();
+    } catch (e) {
+      setCleared(`Could not clear the audit log: ${errorText(e)}`);
+    }
+  };
   useEffect(() => {
     const load = () => void runtime.store.listAudit(100).then(setEvents);
     load();
@@ -404,6 +417,15 @@ function Audit() {
     <section className="panel" aria-labelledby="s-audit">
       <h2 className="section-label" id="s-audit">Audit log</h2>
       <p className="muted">Every network request (sent, failed or blocked) and every export, import and deletion. Newest first.</p>
+      {!asking && <button className="btn small ghost danger" type="button" onClick={() => { setCleared(null); setAsking(true); }} disabled={events.length === 0}>Clear audit log…</button>}
+      {asking && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm clearing the audit log">
+          <span>Clear the audit log? Deletes every entry except the record of your last export, which the Dashboard uses for its backup reminder, and adds one entry saying the log was cleared. This cannot be undone.</span>
+          <button className="btn small primary danger" type="button" onClick={() => void clear()}>Clear audit log</button>
+          <button className="btn small ghost" type="button" onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      )}
+      {cleared && <p className="result" role="status">{cleared}</p>}
       {events.length === 0 ? <p className="muted">Nothing yet.</p> : (
         <ol className="audit" aria-label="Audit events">
           {events.map((e) => (

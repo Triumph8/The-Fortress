@@ -101,3 +101,22 @@ describe("Settings (acceptance 17, 12, 13)", () => {
     expect(await screen.findByText("All data was deleted.")).toBeTruthy();
   });
 });
+
+describe("Clearing the audit log (web)", () => {
+  it("asks first, keeps the last export's record, and records that it was cleared", async () => {
+    const { runtime } = await mountApp({
+      hash: "#/settings",
+      seed: async (r) => {
+        await r.audit("egress", { url: "http://127.0.0.1:1234/v1/models", method: "GET", purpose: "provider:discover", locality: "local-network", outcome: "sent", status: 200 });
+        await r.audit("data", { action: "export", counts: {} });
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Clear audit log…" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Confirm clearing the audit log" });
+    expect(within(dialog).getByText(/except the record of your last export/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear audit log" }));
+    expect(await screen.findByText("Audit log cleared: 1 entry deleted.")).toBeTruthy();
+    expect((await runtime.store.listAudit(10)).map((e) => e.detail.action)).toEqual(["audit-cleared", "export"]);
+    expect(await screen.findByText(/Audit log cleared by you \(1 entry deleted/)).toBeTruthy();
+  });
+});

@@ -61,6 +61,9 @@ export interface FortressStore extends MemoryRepository, PersonalityRepository, 
 
   appendAudit(e: AuditEvent): Promise<void>;
   listAudit(limit: number): Promise<AuditEvent[]>; // newest first
+  /* Deletes the audit log except the newest full-export record (the backup reminder needs it);
+     returns how many entries were deleted. The caller then records that it was cleared. */
+  clearAudit(): Promise<number>;
 
   exportData(collectionId?: string): Promise<BundleData>; // a collection id exports only that collection
   knownIds(): Promise<KnownIds>;
