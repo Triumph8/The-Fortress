@@ -284,6 +284,15 @@ and each of its tools stays off for every personality until the person turns it 
 | T14 | MLX on the iPhone: with Internet on, download Qwen3 0.6B after confirming its size; the audit log shows each file request; then with Internet off and in Airplane Mode a reply streams and Stop works; deleting the model frees the space (added at M6) |
 | T15 | Progress on the iPhone: off by default (no tab); switched on, a track, a skill with a level and a daily quest; Done adds the quest's XP once a day; in a System session with Apple's model, a proposal waits on the Progress tab and counts only after Confirm; an export includes the records (added at M6) |
 
+**Results on the owner's iPhone 15 Pro** (sideloaded with Sideloadly and a free Apple ID; build of
+ad8f0b3, iPhone build run 49567650306):
+
+* 2026-12-16, as the owner reported them: the app installs and runs; Command and chat work; Progress
+  works; Qwen3 (MLX) downloaded and answers in Airplane Mode. So T5 passes, and T14's central claim
+  holds: an MLX model runs on the device with no network.
+* Not yet reported: T14's Stop, audit-log and delete steps; T15's System-session proposals and
+  export; T7, T12 and T13.
+
 ## 13. Phased migration plan (approved by the owner, 2026-12-13)
 
 1. **M1: repository safety.** Remote on GitHub, branches pushed, CI green, merged to `main`.
