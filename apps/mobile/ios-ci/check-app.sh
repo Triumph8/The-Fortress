@@ -57,4 +57,10 @@ strings -a "$exe" | grep "FortressMLXEngineImpl" >/dev/null || fail "the MLX eng
 echo "metallibs in the app:"; find "$app" -name "*.metallib" | sed "s|^$app/|  |"
 metallib=$(find "$app" -path "*[Mm][Ll][Xx]*" -name "*.metallib" | head -1)
 [ -n "$metallib" ] || fail "MLX's GPU kernels (mlx-swift_Cmlx.bundle/default.metallib) are not in the app: MLX could not run"
-echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, MLX engine with ${metallib#"$app/"}, $(du -sh "$app" | cut -f1) in all"
+# The app icon (assets/icon.png): named in Info.plist and compiled into the asset catalog.
+[ "$(get CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" = "AppIcon" ] || fail "no app icon named in Info.plist"
+icons=$(ls "$app" | grep -c '^AppIcon.*\.png$' || true)
+if [ "$icons" -eq 0 ] && ! xcrun assetutil --info "$app/Assets.car" 2>/dev/null | grep '"AppIcon"' >/dev/null; then
+  fail "the app icon is not in the app (no AppIcon images)"
+fi
+echo "::notice title=App check ($target)::$(get CFBundleIdentifier) $(get CFBundleShortVersionString), iOS $(get MinimumOSVersion)+, $archs, Hermes bytecode $(du -h "$bundle" | cut -f1), SQLite with FTS5, Apple model module with FoundationModels weak-linked, documents module with PDFKit and Vision, embeddings module with NaturalLanguage, MLX engine with ${metallib#"$app/"}, app icon ($icons loose AppIcon images), $(du -sh "$app" | cut -f1) in all"

@@ -220,6 +220,7 @@ Each build runs three jobs on GitHub's macOS servers:
     still opens on iOS versions without it.
   - Checks that the documents module (PDFKit, Vision) and the embeddings module (NaturalLanguage)
     are in the app and linked.
+  - Checks that the app icon (the ice-blue shield) is in the app.
 - **Simulator job:**
   - Starts the same app on an iOS Simulator and checks that it stays running.
   - Takes screenshots of Command, Library, Memory, Personality and Settings → This build, and reads
