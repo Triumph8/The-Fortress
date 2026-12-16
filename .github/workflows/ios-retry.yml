@@ -1,0 +1,78 @@
+# Re-runs iPhone build jobs that never started because GitHub had no free Mac. GitHub's macOS
+# arm64 pool is often full: a job that waits about 15 minutes without a machine is cancelled with
+# "The job was not acquired by Runner of type hosted even after multiple attempts". That says
+# nothing about the code, so this waits a few minutes and re-runs only the cancelled jobs.
+#   - Only jobs that never got a Mac, recognised by that message. A job that ran and failed is
+#     never re-run: a real failure stays for the owner to see.
+#   - Only while the run is for the branch's newest commit (a newer push has its own run).
+#   - At most 5 attempts per run, 5 minutes apart.
+# GitHub runs workflow_run workflows from the default branch, so this file must be on main.
+# It uses only GitHub's own token for this repository: no secrets, nothing leaves GitHub.
+name: iPhone build retry
+
+on:
+  workflow_run:
+    workflows: ["iPhone build"]
+    types: [completed]
+
+permissions:
+  actions: write # to re-run jobs of this repository's runs
+  checks: read # to read why a job was cancelled
+  contents: read
+
+concurrency:
+  group: ios-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Re-run jobs that got no Mac
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # waits for each re-run to finish (Linux minutes, free for public repositories)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Re-run starved jobs, wait, repeat
+        run: |
+          set -euo pipefail
+          run_field() { gh api "repos/$REPO/actions/runs/$RUN" --jq "$1"; }
+          # True while this run (at attempt $1, finished) is still the branch's newest work.
+          current() {
+            [ "$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)" = "$SHA" ] &&
+            [ "$(run_field '"\(.run_attempt) \(.status)"')" = "$1 completed" ]
+          }
+          attempt=$ATTEMPT
+          while :; do
+            if [ "$attempt" -ge 5 ]; then echo "::notice::5 attempts used: re-run by hand later."; exit 0; fi
+            if ! current "$attempt"; then echo "A newer commit or attempt exists: nothing to do."; exit 0; fi
+            [ "$(run_field .conclusion)" = success ] && { echo "Green."; exit 0; }
+            jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$attempt/jobs" --jq '.jobs[] | "\(.id) \(.conclusion)"')
+            echo "$jobs"
+            if echo "$jobs" | grep -qw failure; then
+              echo "::notice::A job ran and failed: not re-running, so the failure stays visible."; exit 0
+            fi
+            starved=0
+            for id in $(echo "$jobs" | awk '$2 == "cancelled" { print $1 }'); do
+              if gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "was not acquired"; then
+                starved=$((starved + 1))
+              fi
+            done
+            if [ "$starved" -eq 0 ]; then echo "No job was starved of a Mac: nothing to do."; exit 0; fi
+            echo "$starved job(s) got no Mac. Waiting 5 minutes, then re-running them (attempt $((attempt + 1)) of 5)."
+            sleep 300
+            if ! current "$attempt"; then echo "Superseded while waiting: nothing to do."; exit 0; fi
+            gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs" > /dev/null
+            echo "::notice::Re-ran $starved job(s) that got no Mac (attempt $((attempt + 1)) of 5)."
+            attempt=$((attempt + 1))
+            # Wait (up to 100 minutes) for that attempt to finish, then decide again.
+            for _ in $(seq 1 100); do
+              sleep 60
+              [ "$(run_field '"\(.run_attempt) \(.status)"')" = "$attempt completed" ] && break
+            done
+          done

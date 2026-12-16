@@ -44,6 +44,7 @@ packages/ingest   text extraction for the library (TXT, Markdown, HTML, DOCX, EP
 apps/web          React UI (Command, Library, Memory, Personality, Settings)
 apps/mobile       the iPhone app: Expo + React Native (Command, Library, Memory, Personality, Settings). Its own install, not a root workspace
 apps/mobile/ios-ci  macOS-only scripts for .github/workflows/ios.yml: compile, check, Simulator smoke test, Swift tests
+                  (.github/workflows/ios-retry.yml re-runs its jobs that got no Mac: GitHub's macOS pool is often full)
 apps/mobile/modules  the app's native Expo modules (Swift). fortress-foundation-models: Apple's on-device model (M3);
                   fortress-documents: PDF text (PDFKit) and OCR (Vision); fortress-embeddings: sentence embeddings (NaturalLanguage) (M4)
 samples/          the small demonstration library (rebuilt by scripts/make-samples.ts)

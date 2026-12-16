@@ -196,6 +196,7 @@ LM Studio is optional; the app works without it.
 | What you see | What to do |
 |---|---|
 | Sideloadly doesn't see the iPhone | Reinstall iTunes from Apple's website; unlock the phone and tap Trust; try another cable. |
+| The newest iPhone build has no green tick, and its jobs say "The job was not acquired by Runner of type hosted" | GitHub had no free Mac; the code was not tested. **iPhone build retry** re-runs those jobs on its own, up to 5 attempts, 5 minutes apart, and leaves a job that really failed alone. If all 5 starve, open the run and click **Re-run failed jobs** later. |
 | "Untrusted Developer" when opening | Step 4: trust your Apple ID under VPN & Device Management. |
 | "Developer Mode required" | Step 4: turn on Developer Mode and let the phone restart. |
 | The app won't open after a week | The 7-day signature ran out. Install again (step 6); your data is kept. |
