@@ -281,7 +281,17 @@ export class Runtime {
     } catch {
       throw new LegacyImportError("This file is not valid JSON, so it cannot be an export from the old Fortress app.");
     }
-    if (!isLegacyExport(value)) throw new LegacyImportError("This JSON file is not an export from The Fortress v0.1 or v0.2.");
+    if (!isLegacyExport(value)) {
+      // A personality file picked here by mistake: say where it goes instead.
+      const p = value as { format?: unknown; kind?: unknown; document?: { name?: unknown } } | null;
+      if (p && p.format === "fortress-personality-export") {
+        const name = typeof p.document?.name === "string" && p.document.name.trim() ? p.document.name.trim() : "a personality";
+        throw new LegacyImportError(p.kind === "core"
+          ? `This is a personality file (${name}), not a data export. To use it, open Personality, open ${name} and tap Load a new version from file…, or tap Import a personality… to add it separately.`
+          : `This is a personality file (${name}), not a data export. To add it, open Personality and tap Import a personality….`);
+      }
+      throw new LegacyImportError("This JSON file is not an export from The Fortress v0.1 or v0.2.");
+    }
     const now = this.now();
     const conv = convertLegacyExport(value, { now });
     const parsed = parseBundle(buildBundle(conv.data, APP_VERSION, now), await this.store.knownIds());

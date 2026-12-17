@@ -152,8 +152,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 554 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 93 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 575 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 94 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

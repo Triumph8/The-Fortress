@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PERSONALITY_DOCUMENT, exportPersonality } from "@fortress/core";
 import { mountApp } from "./harness.tsx";
 
 const FIXTURE = readFileSync(join(import.meta.dirname, "../../../packages/core/test/fixtures/legacy-v0.2.0-export.json"));
@@ -55,5 +56,14 @@ describe("importing an export from the old Python app (M1)", () => {
     fireEvent.change(await screen.findByLabelText("Import file"), { target: { files: [new File(['{"hello": 1}'], "other.json")] } });
     expect(await screen.findByText("This JSON file is not an export from The Fortress v0.1 or v0.2.")).toBeTruthy();
     expect(await store.listConversations()).toEqual([]);
+  });
+
+  it("a personality file picked here says where it goes", async () => {
+    const { store } = await mountApp({ hash: "#/settings" });
+    const before = await store.listPersonalities();
+    const text = exportPersonality("agent", { ...DEFAULT_PERSONALITY_DOCUMENT, name: "Chef" });
+    fireEvent.change(await screen.findByLabelText("Import file"), { target: { files: [new File([text], "chef.personality.json")] } });
+    expect(await screen.findByText("This is a personality file (Chef), not a data export. To add it, open Personality and choose Import a personality….")).toBeTruthy();
+    expect(await store.listPersonalities()).toEqual(before);
   });
 });

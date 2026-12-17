@@ -23,6 +23,41 @@ export function ftsQuery(text: string): string | null {
   return terms.length ? terms.map((t) => `"${t}"`).join(" OR ") : null;
 }
 
+/* Passage references such as "John 3:16" or "1 Corinthians 13:4" (contracts/knowledge-spec.md §4):
+   an optional book number 1-3, a word, a chapter and a verse. Keyword search splits them into
+   words that are everywhere ("3", "16"), so search looks them up exactly, first. */
+export interface PassageReference { number: string | null; word: string; chapter: string; verse: string }
+
+const REFERENCE = /(?:(?<![\p{L}\p{N}])([1-3])\s+)?(?<![\p{L}\p{N}])(\p{L}+)\s+(\d{1,3})\s*:\s*(\d{1,3})(?!\p{N})/gu;
+
+export function passageReferences(text: string): PassageReference[] {
+  const out: PassageReference[] = [];
+  for (const m of text.matchAll(REFERENCE)) {
+    const word = m[2]!.toLowerCase();
+    if (STOP_WORDS.has(word)) continue; // "at 3:15" is a time, not a reference
+    const ref = { number: m[1] ?? null, word, chapter: String(Number(m[3])), verse: String(Number(m[4])) };
+    if (!out.some((r) => r.number === ref.number && r.word === ref.word && r.chapter === ref.chapter && r.verse === ref.verse)) out.push(ref);
+    if (out.length === 4) break;
+  }
+  return out;
+}
+
+/* The FTS5 query that finds candidate passages: one phrase per reference, joined by OR. */
+export function referenceQuery(refs: PassageReference[]): string | null {
+  return refs.length ? refs.map((r) => `"${[r.number, r.word, r.chapter, r.verse].filter(Boolean).join(" ")}"`).join(" OR ") : null;
+}
+
+/* Whether a passage's text contains the reference itself. Without a book number, "1 John 3:16"
+   does not count as "John 3:16". Case and spacing around ":" do not matter. */
+export function containsReference(ref: PassageReference, text: string): boolean {
+  const tail = `\\s+0*${ref.chapter}\\s*:\\s*0*${ref.verse}(?!\\p{N})`;
+  const book = ref.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = ref.number
+    ? new RegExp(`(?<![\\p{L}\\p{N}])${ref.number}\\s+${book}${tail}`, "iu")
+    : new RegExp(`(?<![\\p{L}\\p{N}])(?<!\\p{N}\\s+)${book}${tail}`, "iu");
+  return re.test(text);
+}
+
 export interface Fused {
   id: string;
   score: number;

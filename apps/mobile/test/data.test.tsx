@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { DEFAULT_PERSONALITY_DOCUMENT, exportPersonality } from "@fortress/core";
 import { SettingsScreen } from "../src/views/Settings.tsx";
 import { mount } from "./harness.tsx";
 
@@ -60,6 +61,17 @@ describe("Your data (iPhone)", () => {
     expect((await runtime.store.listProviderConfigs()).every((p) => !p.enabled)).toBe(true);
     const col = await runtime.store.findCollectionByName("Imported from v0.2.0");
     expect((await runtime.store.listDocuments(col!.id))[0]).toMatchObject({ title: "Water storage", status: "indexed" });
+  });
+
+  it("a personality file picked here says where it goes, and changes nothing", async () => {
+    const { files, runtime } = await mount(<SettingsScreen />);
+    const before = await runtime.store.listPersonalities();
+    const doc = { ...DEFAULT_PERSONALITY_DOCUMENT, name: "The Fortress" };
+    files.next = [{ name: "The Fortress (fused).personality.json", bytes: new TextEncoder().encode(exportPersonality("core", doc)), mediaType: "application/json" }];
+    await fireEvent.press(await screen.findByRole("button", { name: "Import a file…" }));
+    expect(await screen.findByText("This is a personality file (The Fortress), not a data export. To use it, open Personality, open The Fortress and tap Load a new version from file…, or tap Import a personality… to add it separately.")).toBeTruthy();
+    expect(screen.queryByLabelText("Import preview")).toBeNull();
+    expect(await runtime.store.listPersonalities()).toEqual(before);
   });
 
   it("deletes everything only after typing delete, then starts fresh", async () => {

@@ -4,7 +4,7 @@
 
 import { chunkBlocks, type TextBlock } from "./chunking.ts";
 import type { IdGenerator } from "./ids.ts";
-import { citationLabel, cosineSimilarity, decodeVector, encodeVector, ftsQuery, reciprocalRankFusion } from "./retrieval.ts";
+import { citationLabel, containsReference, cosineSimilarity, decodeVector, encodeVector, type Fused, ftsQuery, passageReferences, reciprocalRankFusion, referenceQuery } from "./retrieval.ts";
 import type {
   Chunk, Clock, Collection, DocumentFormat, Iso, LibraryDocument, NoteKind, Problem, RetrievalEvent, Settings, SourceNote,
 } from "./types.ts";
@@ -453,7 +453,20 @@ export class KnowledgeService {
       }
     }
 
-    const fused = reciprocalRankFusion(semantic.available ? [keyword, semanticIds] : [keyword]).slice(0, limit);
+    const all = reciprocalRankFusion(semantic.available ? [keyword, semanticIds] : [keyword]);
+    // Passages that contain a reference from the query ("John 3:16") come first (spec §4).
+    const refs = passageReferences(q);
+    const refFts = referenceQuery(refs);
+    let exact: Fused[] = [];
+    if (refFts) {
+      const candidates = await this.d.repo.keywordSearch(refFts, filter, 20);
+      const texts = new Map((await this.d.repo.getChunks(candidates)).map((c) => [c.id, c.text]));
+      exact = candidates
+        .filter((id) => refs.some((r) => containsReference(r, texts.get(id) ?? "")))
+        .slice(0, 3)
+        .map((id) => all.find((f) => f.id === id) ?? { id, score: 1 / 61, bestRank: 1, ranks: [1, null] });
+    }
+    const fused = [...exact, ...all.filter((f) => !exact.some((e) => e.id === f.id))].slice(0, limit);
     const chunks = new Map((await this.d.repo.getChunks(fused.map((f) => f.id))).map((c) => [c.id, c]));
     const docs = new Map<string, LibraryDocument>();
     const hits: SearchHit[] = [];

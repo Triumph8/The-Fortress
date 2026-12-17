@@ -1,0 +1,117 @@
+[
+  {
+    "name": "a reference in a question",
+    "input": "What does John 3:16 say?",
+    "expected": {
+      "references": [
+        {
+          "number": null,
+          "word": "john",
+          "chapter": "3",
+          "verse": "16"
+        }
+      ],
+      "query": "\"john 3 16\""
+    }
+  },
+  {
+    "name": "a numbered book",
+    "input": "Explain 1 Corinthians 13:4",
+    "expected": {
+      "references": [
+        {
+          "number": "1",
+          "word": "corinthians",
+          "chapter": "13",
+          "verse": "4"
+        }
+      ],
+      "query": "\"1 corinthians 13 4\""
+    }
+  },
+  {
+    "name": "several, spacing and zeros, duplicates dropped",
+    "input": "Compare Romans 8 : 28, romans 08:028 and Psalm 23:1",
+    "expected": {
+      "references": [
+        {
+          "number": null,
+          "word": "romans",
+          "chapter": "8",
+          "verse": "28"
+        },
+        {
+          "number": null,
+          "word": "psalm",
+          "chapter": "23",
+          "verse": "1"
+        }
+      ],
+      "query": "\"romans 8 28\" OR \"psalm 23 1\""
+    }
+  },
+  {
+    "name": "a verse range: its first verse",
+    "input": "Read Matthew 5:3-12",
+    "expected": {
+      "references": [
+        {
+          "number": null,
+          "word": "matthew",
+          "chapter": "5",
+          "verse": "3"
+        }
+      ],
+      "query": "\"matthew 5 3\""
+    }
+  },
+  {
+    "name": "a time after a stop word is not a reference",
+    "input": "Remind me at 3:15",
+    "expected": {
+      "references": [],
+      "query": null
+    }
+  },
+  {
+    "name": "no chapter and verse: none",
+    "input": "What does Psalm 23 say?",
+    "expected": {
+      "references": [],
+      "query": null
+    }
+  },
+  {
+    "name": "four at most",
+    "input": "A 1:1, B 2:2, C 3:3, D 4:4, E 5:5",
+    "expected": {
+      "references": [
+        {
+          "number": null,
+          "word": "b",
+          "chapter": "2",
+          "verse": "2"
+        },
+        {
+          "number": null,
+          "word": "c",
+          "chapter": "3",
+          "verse": "3"
+        },
+        {
+          "number": null,
+          "word": "d",
+          "chapter": "4",
+          "verse": "4"
+        },
+        {
+          "number": null,
+          "word": "e",
+          "chapter": "5",
+          "verse": "5"
+        }
+      ],
+      "query": "\"b 2 2\" OR \"c 3 3\" OR \"d 4 4\" OR \"e 5 5\""
+    }
+  }
+]

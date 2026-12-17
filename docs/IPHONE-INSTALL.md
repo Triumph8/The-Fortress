@@ -93,7 +93,8 @@ These work offline too (acceptance test T12 in [MIGRATION-RN-EXPO.md](MIGRATION-
    Files. **Import a file…** with the same file shows what it contains before anything changes.
 6. Memory and Personality: add a memory; edit the personality and save a version. **Load a new version
    from file…** in the editor takes a personality file (`.personality.json`) as the next version of
-   that personality; earlier versions stay listed under it and can be restored.
+   that personality; earlier versions stay listed under it and can be restored. (Settings → Your data →
+   Import a file… is for data exports; given a personality file it says to use this button instead.)
 
 ## Apple's on-device model
 
@@ -204,6 +205,7 @@ LM Studio is optional; the app works without it.
 | Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
 | A photo or scan imports as "Needs OCR" | This build's **Documents** row says whether text recognition is in the app. If it is and the import still fails, the document's notes give the reason. |
 | Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has, built in and Apple contextual. If neither, use LM Studio on your network instead. |
+| A question about a verse gets the wrong passage | Write the reference as book chapter:verse ("John 3:16", "1 Corinthians 13:4"): passages containing exactly that reference come first. Abbreviations ("1 Cor") are not recognised. |
 | The Apple contextual download fails | Internet must be on in Settings → Network, and the iPhone online; the audit log shows the outcome. Try again later: iOS fetches it from Apple. |
 | The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |
 

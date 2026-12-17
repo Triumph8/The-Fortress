@@ -496,3 +496,44 @@ describe("system status (Dashboard, D9)", () => {
     expect(late.attention.find((a) => a.area === "backup")!.text).toBe("The last full export was 40 days ago.");
   });
 });
+
+describe("passage references (knowledge-spec §4)", () => {
+  const enc = new TextEncoder();
+  const md = (title: string, lines: string[]) => enc.encode(`---\ntitle: ${title}\n---\n\n${lines.join("\n")}\n`);
+  // Luke 3 says "John" often and has its own 3:16, so plain keyword search ranks it above John 3.
+  const books: [string, string[]][] = [
+    ["Luke", ["## Luke 3", "", ...Array.from({ length: 15 }, (_, i) => `Luke 3:${i + 1} John came preaching; John baptized; the people asked John.`),
+      "Luke 3:16 John answered them all, I indeed baptize you with water."]],
+    ["1 John", ["## 1 John 3", "", "1 John 3:15 Whoever hates his brother is a murderer.", "1 John 3:16 By this we know love, because he laid down his life for us."]],
+    ["John", ["## John 3", "", "John 3:15 that whoever believes in him should not perish.", "John 3:16 For God so loved the world, that he gave his only born Son.",
+      "John 3:17 For God didn't send his Son into the world to judge the world."]],
+  ];
+  async function bible(embeddings?: EmbeddingProvider) {
+    const lib = await library(embeddings ? { embeddings } : {});
+    const col = await lib.id("Scripture and Theology");
+    for (const [title, lines] of books) imported(await lib.knowledge.importFile(col, { name: `${title}.md`, bytes: md(title, lines), mediaType: "text/markdown" }));
+    if (embeddings) await lib.knowledge.embedDocument();
+    return lib;
+  }
+
+  it("puts the passage with the exact reference first, keyword and hybrid", async () => {
+    for (const lib of [await bible(), await bible(bagOfWords())]) {
+      const r = await lib.knowledge.search("What does John 3:16 say?");
+      expect(r.hits[0]!.document.title).toBe("John");
+      expect(r.hits[0]!.chunk.text).toContain("John 3:16 For God so loved the world");
+      expect(r.hits.slice(1).map((h) => h.document.title)).not.toContain(undefined);
+    }
+  });
+
+  it("keeps 1 John apart from John, and finds a numbered book by its number", async () => {
+    const { knowledge } = await bible();
+    expect((await knowledge.search("1 John 3:16")).hits[0]!.document.title).toBe("1 John");
+    const both = await knowledge.search("Compare John 3:16 with 1 John 3:16");
+    expect(both.hits.slice(0, 2).map((h) => h.document.title).sort()).toEqual(["1 John", "John"]);
+  });
+
+  it("changes nothing for a question without a reference", async () => {
+    const { knowledge } = await bible();
+    expect((await knowledge.search("baptize with water")).hits[0]!.document.title).toBe("Luke");
+  });
+});

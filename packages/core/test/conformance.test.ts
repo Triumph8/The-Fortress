@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
+  assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, passageReferences, referenceQuery, containsReference, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
   type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk, type Cadence, isoWeek, levelFor, levelXp, periodKey, type ProgressEntry, questXp, skillXp, streak,
 } from "../src/index.ts";
 
@@ -130,6 +130,14 @@ describe("knowledge", () => {
   });
   it.each(cases("knowledge", "fts-query.json").map((c) => [c.name, c] as const))("fts-query: %s", (_n, c) => {
     expect(ftsQuery(c.input)).toBe(c.expected);
+  });
+  it.each(cases("knowledge", "passage-references.json").map((c) => [c.name, c] as const))("passage-references: %s", (_n, c) => {
+    const refs = passageReferences(c.input);
+    expect(refs).toEqual(c.expected.references);
+    expect(referenceQuery(refs)).toBe(c.expected.query);
+  });
+  it.each(cases("knowledge", "reference-match.json").map((c) => [c.name, c] as const))("reference-match: %s", (_n, c) => {
+    expect(passageReferences(c.input.query).some((r) => containsReference(r, c.input.text))).toBe(c.expected);
   });
   it.each(cases("knowledge", "rrf.json").map((c) => [c.name, c] as const))("rrf: %s", (_n, c) => {
     const r = reciprocalRankFusion(c.input);

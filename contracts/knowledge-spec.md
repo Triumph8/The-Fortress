@@ -103,6 +103,23 @@ Input blocks: `{text, page: int|null, heading: string}`.
   how i if in into is it its me my no not of on or our out she should so than that the
   their them then there they this to up was we what when where which who why will with
   would you your about
+* **Passage references (exact first):** keyword search splits "John 3:16" into words found on
+  almost every page ("3", "16"), so references are looked up exactly.
+  * `passageReferences(text)`: each match, left to right, of an optional book number `1`–`3`
+    and spaces, then a word of letters (not preceded by a letter or digit), spaces, a chapter
+    (1–3 digits), optional spaces, `:`, optional spaces, a verse (1–3 digits, not followed by a
+    digit). The word is lower-cased; chapter and verse lose leading zeros. A word that is a stop
+    word is skipped ("at 3:15" is a time). Duplicates are dropped; at most 4.
+  * `referenceQuery(refs)`: for each reference the phrase `[number] word chapter verse`
+    (space-separated), each in double quotes, joined by `" OR "`. No references → no query.
+  * `containsReference(ref, text)`, case-insensitive: the text contains the word (not preceded by
+    a letter or digit), spaces, the chapter, optional spaces, `:`, optional spaces, the verse, not
+    followed by a digit (leading zeros allowed). With a book number, the number and spaces come
+    just before the word. Without one, the word must not follow a digit and spaces, so
+    "1 John 3:16" does not count as "John 3:16".
+  * In search: the reference query's first 20 keyword results (BM25 order) that contain one of
+    the references, at most 3, come first, in that order, each with its fused score (or
+    `1/61` when it is in neither list); then the fused results without them.
 * **Semantic (only with an embedding provider):** cosine similarity of the query vector
   against chunk vectors stored for the same `model_key`. Providers: an OpenAI-compatible
   `/v1/embeddings` server on the device or local network (`model_key` from the server and

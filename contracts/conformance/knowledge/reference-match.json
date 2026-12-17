@@ -1,0 +1,58 @@
+[
+  {
+    "name": "the verse itself",
+    "input": {
+      "query": "John 3:16",
+      "text": "John 3:15 that whoever believes...\nJohn 3:16 For God so loved the world"
+    },
+    "expected": true
+  },
+  {
+    "name": "1 John is not John",
+    "input": {
+      "query": "John 3:16",
+      "text": "1 John 3:16 By this we know love"
+    },
+    "expected": false
+  },
+  {
+    "name": "a numbered book needs its number",
+    "input": {
+      "query": "1 John 3:16",
+      "text": "1 John 3:16 By this we know love"
+    },
+    "expected": true
+  },
+  {
+    "name": "another number is not it",
+    "input": {
+      "query": "1 John 3:16",
+      "text": "2 John 3:16 ..."
+    },
+    "expected": false
+  },
+  {
+    "name": "case and spacing do not matter",
+    "input": {
+      "query": "john 3:16",
+      "text": "JOHN 3 : 16 For God"
+    },
+    "expected": true
+  },
+  {
+    "name": "3:160 is not 3:16",
+    "input": {
+      "query": "John 3:16",
+      "text": "John 3:160"
+    },
+    "expected": false
+  },
+  {
+    "name": "part of a longer word is not it",
+    "input": {
+      "query": "John 3:16",
+      "text": "Littlejohn 3:16"
+    },
+    "expected": false
+  }
+]
