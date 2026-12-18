@@ -21,6 +21,7 @@ const UTI: Record<string, string> = {
   "application/pdf": "com.adobe.pdf",
   "text/plain": "public.plain-text",
   "text/markdown": "net.daringfireball.markdown",
+  "image/png": "public.png",
 };
 
 export const nativeFiles: DeviceFiles = {

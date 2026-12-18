@@ -111,6 +111,15 @@ fi
 mlx=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "MLX models" | tail -1)
 echo "::notice title=MLX models (Simulator)::$mlx"
 grep -qiF "not available in the Simulator" <<<"$mlx" || fail "the MLX module is not working in the app: $mlx"
+# Images (D23): the same, for the image engine. Its row is the last one and may be below the
+# screen's edge; when it is visible it must say the Simulator cannot make images.
+images=$(swift ios-ci/ocr.swift shots/build.png | grep -iF -A1 "Image generation" | tail -1)
+if [ -n "$images" ]; then
+  echo "::notice title=Image generation (Simulator)::$images"
+  grep -qiF "not available in the Simulator" <<<"$images" || fail "the images module is not working in the app: $images"
+else
+  echo "::warning title=Image generation (Simulator)::the row was not on screen; check-app.sh still checked the engine is compiled in"
+fi
 sleep 10 # anything the build screen started (module status checks) has time to end
 running || fail "the app stopped after the screens were read"
 xcrun simctl terminate "$udid" "$id"

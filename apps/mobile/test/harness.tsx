@@ -40,9 +40,11 @@ export function scriptedFiles() {
   return files satisfies DeviceFiles;
 }
 
+type RuntimeImages = NonNullable<ConstructorParameters<typeof Runtime>[4]["images"]>;
+
 export const nodeHash = async (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
-export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown>; documents?: Documents; embeddings?: OnDeviceEmbeddings; mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] } } = {}) {
+export async function mount(screen: ReactElement, opts: { transport?: Transport; settings?: Settings; foundationModels?: FoundationModelsBridge; files?: ReturnType<typeof scriptedFiles>; seed?: (runtime: Runtime) => Promise<unknown>; documents?: Documents; embeddings?: OnDeviceEmbeddings; mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] }; images?: RuntimeImages } = {}) {
   const driver = await openNativeDriver(openNodeExpoSqlite());
   let t = Date.parse("2026-12-13T10:00:00.000Z");
   const clock = { nowMs: () => (t += 1) };
@@ -61,13 +63,14 @@ export async function mount(screen: ReactElement, opts: { transport?: Transport;
   const runtime = await new Runtime(store, clock, ids, { persistent: true }, {
     egress: (audit) => createEgress({ transport, settings: () => store.getSettings(), audit }),
     pause,
-    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null, opts.documents ?? null, opts.embeddings ?? null, opts.mlx?.bridge ?? null),
+    build: () => readBuildInfo(driver, "engine", opts.foundationModels ?? null, opts.documents ?? null, opts.embeddings ?? null, opts.mlx?.bridge ?? null, opts.images?.bridge ?? null),
     foundationModels: opts.foundationModels ?? null,
     hash: nodeHash,
     ...(opts.documents ? { pdf: opts.documents.pdf, ocr: opts.documents.ocr } : {}),
     files: opts.files ?? scriptedFiles(),
     embeddings: opts.embeddings ?? null,
     mlx: opts.mlx ?? null,
+    images: opts.images ?? null,
   }).init();
   await opts.seed?.(runtime); // data that exists before the screen opens
   const view = await render(<Shell runtime={runtime}>{screen}</Shell>);

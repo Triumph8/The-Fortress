@@ -161,7 +161,7 @@ capabilities: nothing is fetched unless the person turns it on for that message,
 leaves the device.
 **Status:** built; device test T17 pending.
 
-## D23. Images (proposed 2026-12-18, waiting for the owner)
+## D23. Images (decided by the owner 2026-12-18: on-device Stable Diffusion)
 **Context:** the owner asked for image generation. Apple's Image Playground now runs on Apple's
 servers (Private Cloud Compute), not on the phone. The owner then asked about *Open Generative AI*
 (github.com/Anil-matcha/Open-Generative-AI): it is a desktop and browser studio whose models run on
@@ -170,4 +170,12 @@ desktop computers only, so it cannot run inside the iPhone app.
 **Options to decide:** an on-device Stable Diffusion model run with Apple's Core ML (an optional
 download of about 1.5 GB, offline, simpler pictures, around half a minute each); Image Playground
 (on Apple's servers, behind the Internet switch); or not now.
-**Status:** waiting for the owner.
+**Decision:** the owner chose "Add Stable Diffusion": the on-device option.
+**Consequences:** Apple's Core ML conversion of Stable Diffusion 2.1 base (palettized, compiled for
+the Neural Engine) is an optional download of 1.07 GB, pinned to one commit and hashed like the MLX
+models, kept out of backups. Pictures are made on the phone with no network (512 × 512, about half
+a minute or more) and kept, with how they were made, in the app's documents (in backups); each can
+be shared or deleted. Apple's `ml-stable-diffusion` Swift package is pinned at 1.1.1, the last
+version that does not require an old swift-transformers. The model has no safety checker; the app
+says so. No cloud service, and the Internet switch is needed only to download the model. Spec:
+`contracts/images-spec.md`.

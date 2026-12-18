@@ -95,6 +95,8 @@ fortress/
 ```
 apps/web    ──▶ core, storage-web, egress, egress-web, providers, ingest
 apps/mobile ──▶ core, storage, storage-native, egress, egress-native, providers, ingest   (M2c; ingest from M4)
+               native modules: fortress-foundation-models, fortress-documents, fortress-embeddings,
+               fortress-mlx, fortress-images (D23: on-device Stable Diffusion)
 apps/mobile/modules (Swift, no network): fortress-foundation-models (M3), fortress-documents, fortress-embeddings (M4)
 egress-web, egress-native ──▶ core, egress
 storage-web, storage-native ──▶ core, storage

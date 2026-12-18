@@ -112,8 +112,8 @@ describe("Settings with Apple's on-device model", () => {
     await mount(<SettingsScreen />);
     await screen.findByText("Add test provider");
     expect(screen.queryByText("Add Apple on-device model")).toBeNull();
-    // Neither Apple's model nor MLX is in this test build: each This build row says so.
-    expect(await screen.findAllByText("not in this build")).toHaveLength(2);
+    // Neither Apple's model, MLX nor the image engine is in this test build: each This build row says so.
+    expect(await screen.findAllByText("not in this build")).toHaveLength(3);
     expect(screen.getByText("Apple on-device model")).toBeTruthy();
   });
 

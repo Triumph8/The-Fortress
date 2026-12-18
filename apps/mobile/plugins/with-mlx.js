@@ -1,8 +1,12 @@
-/* Adds MLX to the generated Xcode project (M6b). MLX is published only as Swift packages, which
-   CocoaPods (and so an Expo module) cannot depend on, so the app target itself gets:
+/* Adds MLX (M6b) and Apple's Stable Diffusion (D23) to the generated Xcode project. Both are
+   published only as Swift packages, which CocoaPods (and so an Expo module) cannot depend on, so the
+   app target itself gets:
    - the Swift packages, each pinned to an exact version;
-   - modules/fortress-mlx/app/FortressMLXEngineImpl.swift, the code that calls MLX. The FortressMLX
-     Expo module finds it at run time by name.
+   - each engine: modules/fortress-mlx/app/FortressMLXEngineImpl.swift (calls MLX) and
+     modules/fortress-images/app/FortressImagesEngineImpl.swift (calls Stable Diffusion). The
+     FortressMLX and FortressImages Expo modules find them at run time by name.
+   ml-stable-diffusion stays at 1.1.1: later versions require swift-transformers 0.1.8 exactly,
+   which cannot sit beside the 1.3.0 that MLX uses.
    Runs on every `expo prebuild`; it changes nothing that is already there. */
 const fs = require("fs");
 const path = require("path");
@@ -12,8 +16,12 @@ const PACKAGES = [
   { name: "mlx-swift", url: "https://github.com/ml-explore/mlx-swift", version: "0.32.3", products: ["MLX"] },
   { name: "mlx-swift-lm", url: "https://github.com/ml-explore/mlx-swift-lm", version: "3.32.3", products: ["MLXLLM", "MLXLMCommon"] },
   { name: "swift-transformers", url: "https://github.com/huggingface/swift-transformers", version: "1.3.0", products: ["Tokenizers"] },
+  { name: "ml-stable-diffusion", url: "https://github.com/apple/ml-stable-diffusion", version: "1.1.1", products: ["StableDiffusion"] },
 ];
-const ENGINE = "FortressMLXEngineImpl.swift";
+const ENGINES = [
+  { module: "fortress-mlx", file: "FortressMLXEngineImpl.swift" },
+  { module: "fortress-images", file: "FortressImagesEngineImpl.swift" },
+];
 
 const q = (s) => `"${s}"`;
 
@@ -62,24 +70,27 @@ function addPackages(project) {
   }
 }
 
-function addEngine(config, project) {
+function addEngines(config, project) {
   const projectRoot = config.modRequest.projectRoot;
   const iosRoot = config.modRequest.platformProjectRoot;
   const name = IOSConfig.XcodeUtils.getProjectName(projectRoot);
-  const source = path.join(projectRoot, "modules", "fortress-mlx", "app", ENGINE);
-  fs.copyFileSync(source, path.join(iosRoot, name, ENGINE));
-  const relative = `${name}/${ENGINE}`;
-  if (!project.hasFile(relative)) {
-    IOSConfig.XcodeUtils.addBuildSourceFileToGroup({ filepath: relative, groupName: name, project });
+  for (const engine of ENGINES) {
+    const source = path.join(projectRoot, "modules", engine.module, "app", engine.file);
+    fs.copyFileSync(source, path.join(iosRoot, name, engine.file));
+    const relative = `${name}/${engine.file}`;
+    if (!project.hasFile(relative)) {
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({ filepath: relative, groupName: name, project });
+    }
   }
 }
 
 module.exports = function withMlx(config) {
   return withXcodeProject(config, (config) => {
     addPackages(config.modResults);
-    addEngine(config, config.modResults);
+    addEngines(config, config.modResults);
     return config;
   });
 };
 module.exports.PACKAGES = PACKAGES;
+module.exports.ENGINES = ENGINES;
 module.exports.addPackages = addPackages;

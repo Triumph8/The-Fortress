@@ -24,6 +24,8 @@ export interface BuildInfo {
   contextual: ContextualLanguage[] | { error: string } | null;
   /* null: the MLX module is not in this build. */
   mlx: MlxStatus | { availability: "error"; reason: string } | null;
+  /* null: the images module is not in this build (D23). Optional: older callers leave it out. */
+  images?: MlxStatus | { availability: "error"; reason: string } | null;
 }
 
 export async function readBuildInfo(
@@ -31,6 +33,7 @@ export async function readBuildInfo(
   documents: Pick<Documents, "status"> | null = null,
   embeddings: (Pick<OnDeviceEmbeddings, "languages"> & Partial<Pick<OnDeviceEmbeddings, "contextualLanguages">>) | null = null,
   mlx: Pick<MlxBridge, "status"> | null = null,
+  images: Pick<MlxBridge, "status"> | null = null,
 ): Promise<BuildInfo> {
   const engine = "HermesInternal" in globalThis ? "Hermes" : "not Hermes";
   const [row] = await driver.query("SELECT sqlite_version() AS v");
@@ -52,5 +55,7 @@ export async function readBuildInfo(
   if (embeddings?.contextualLanguages) contextual = await embeddings.contextualLanguages().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
   let mlxStatus: BuildInfo["mlx"] = null;
   if (mlx) mlxStatus = await mlx.status().catch((e: unknown) => ({ availability: "error" as const, reason: e instanceof Error ? e.message : String(e) }));
-  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs, contextual, mlx: mlxStatus };
+  let imagesStatus: BuildInfo["images"] = null;
+  if (images) imagesStatus = await images.status().catch((e: unknown) => ({ availability: "error" as const, reason: e instanceof Error ? e.message : String(e) }));
+  return { engine, textDecoding, sqlite: String(row?.v ?? "unknown"), fts5, appleModel, documents: docs, embeddings: langs, contextual, mlx: mlxStatus, images: imagesStatus };
 }

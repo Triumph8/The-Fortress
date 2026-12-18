@@ -1,15 +1,16 @@
-/* MLX models on the iPhone (M6b): downloading, checking and removing the files of the models in
-   MLX_CATALOG. A download happens only when the person taps Download, and goes through the
+/* Downloaded models on the iPhone: MLX language models (M6b) and the image model (D23).
+   ModelFiles downloads, checks and removes the files of the models in a catalog; MlxModels is it
+   for MLX_CATALOG, ImageModels (image-models.ts) for IMAGE_CATALOG. A download happens only when the person taps Download, and goes through the
    network gateway like every other request: it needs Internet switched on in Settings → Network,
    and each file request is in the audit log. Every file is checked against the size and hash the
    catalog pins before it counts; a model is ready only when all of its files are. Nothing that
    is downloaded is run as code: these are weights, a configuration and a tokenizer.
 
-   Models are kept in the app's documents folder (mlx-models/<id>) and left out of the iPhone's
-   backups: they are large and can be downloaded again. */
+   Models are kept in the app's documents folder (mlx-models/<id>, image-models/<id>) and left out
+   of the iPhone's backups: they are large and can be downloaded again. */
 
 import type { CancelSignal, Egress } from "@fortress/core";
-import { MLX_CATALOG, type MlxCatalogFile, type MlxCatalogModel, mlxDownloadBytes, mlxFileUrl, type MlxInstalled } from "@fortress/providers";
+import { MLX_CATALOG, type MlxCatalogFile, type MlxCatalogModel, mlxFileUrl, type MlxInstalled } from "@fortress/providers";
 
 /* The file operations the manager needs; the app passes expo-file-system's, tests Node's. */
 export interface ModelFs {
@@ -27,7 +28,19 @@ export interface ModelFs {
   excludeFromBackup(path: string): Promise<void>;
 }
 
-export type ModelState = { model: MlxCatalogModel; state: "absent" | "partial" | "ready"; bytesOnDisk: number };
+/* What every downloadable model has: pinned files in a Hugging Face repository. */
+export interface DownloadableModel {
+  id: string;
+  title: string;
+  repo: string;
+  revision: string;
+  license: string;
+  note: string;
+  runMemoryBytes?: number;
+  files: MlxCatalogFile[];
+}
+
+export type ModelState<M extends DownloadableModel = MlxCatalogModel> = { model: M; state: "absent" | "partial" | "ready"; bytesOnDisk: number };
 export type DownloadResult = { ok: true } | { ok: false; code: string; message: string };
 
 const MARKER = "fortress-model.json";
@@ -38,21 +51,25 @@ const join = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`
 
 export type DownloadJob = { done: number; total: number };
 
-export class MlxModels implements MlxInstalled {
+export interface ModelFilesDeps<M extends DownloadableModel> {
+  egress: Egress; fs: ModelFs; audit: (detail: Record<string, unknown>) => Promise<void>;
+  catalog: readonly M[];
+  kind: "mlx" | "image"; // names the audit entries and the network purpose ("mlx:download")
+  url: (m: M, f: MlxCatalogFile) => string;
+}
+
+export class ModelFiles<M extends DownloadableModel> {
   /* Downloads in progress, kept here (not in a screen) so they go on when Settings is closed. */
   private readonly running = new Map<string, DownloadJob & { stop: () => void }>();
   private readonly watchers = new Set<() => void>();
 
-  private readonly catalog: readonly MlxCatalogModel[];
+  protected readonly catalog: readonly M[];
 
-  constructor(private readonly d: {
-    egress: Egress; fs: ModelFs; audit: (detail: Record<string, unknown>) => Promise<void>;
-    catalog?: readonly MlxCatalogModel[]; // tests pass their own
-  }) {
-    this.catalog = d.catalog ?? MLX_CATALOG;
+  constructor(private readonly d: ModelFilesDeps<M>) {
+    this.catalog = d.catalog;
   }
 
-  model(id: string): MlxCatalogModel | undefined {
+  model(id: string): M | undefined {
     return this.catalog.find((m) => m.id === id);
   }
 
@@ -86,7 +103,7 @@ export class MlxModels implements MlxInstalled {
     this.running.get(modelId)?.stop();
   }
 
-  async list(): Promise<ModelState[]> {
+  async list(): Promise<ModelState<M>[]> {
     return Promise.all(this.catalog.map(async (model) => {
       const dir = this.d.fs.dir(model.id);
       let bytes = 0;
@@ -112,7 +129,7 @@ export class MlxModels implements MlxInstalled {
     return dir;
   }
 
-  private async marked(model: MlxCatalogModel) {
+  private async marked(model: M) {
     const text = await this.d.fs.readText(join(this.d.fs.dir(model.id), MARKER));
     try {
       return text !== null && (JSON.parse(text) as { revision?: string }).revision === model.revision;
@@ -128,7 +145,8 @@ export class MlxModels implements MlxInstalled {
     if (!model) return { ok: false, code: "unknown-model", message: "The app does not know that model." };
     const fs = this.d.fs;
     const dir = fs.dir(model.id);
-    const total = mlxDownloadBytes(model);
+    const total = model.files.reduce((n, f) => n + f.bytes, 0);
+    const kind = this.d.kind;
     await fs.ensureDir(dir);
     await fs.excludeFromBackup(dir);
 
@@ -143,18 +161,20 @@ export class MlxModels implements MlxInstalled {
     if (free !== null && free < needed + FREE_SPACE_MARGIN) {
       return { ok: false, code: "no-space", message: `Not enough free space: the download needs ${mb(needed)} and ${mb(FREE_SPACE_MARGIN)} should stay free; ${mb(free)} is free.` };
     }
-    await this.d.audit({ action: "mlx-download-started", model: model.id, revision: model.revision, bytes: needed });
+    await this.d.audit({ action: `${kind}-download-started`, model: model.id, revision: model.revision, bytes: needed });
     opts.progress?.(done, total);
 
     for (const f of todo) {
       const part = join(dir, `${f.path}.part`);
       const target = join(dir, f.path);
+      const slash = f.path.lastIndexOf("/");
+      if (slash > 0) await fs.ensureDir(join(dir, f.path.slice(0, slash))); // files inside a model's folders (Core ML)
       const out = await fs.create(part);
       let wrote = 0;
       let r: Awaited<ReturnType<Egress["download"]>>;
       try {
         r = await this.d.egress.download(
-          { url: mlxFileUrl(model, f), method: "GET", purpose: "mlx:download", timeoutMs: 60_000, ...(opts.signal ? { signal: opts.signal } : {}) },
+          { url: this.d.url(model, f), method: "GET", purpose: `${kind}:download`, timeoutMs: 60_000, ...(opts.signal ? { signal: opts.signal } : {}) },
           { write: (c) => out.write(c), progress: (n) => { wrote = n; opts.progress?.(done + n, total); } },
         );
       } finally {
@@ -162,12 +182,12 @@ export class MlxModels implements MlxInstalled {
       }
       if (!r.ok) {
         await fs.remove(part);
-        await this.d.audit({ action: "mlx-download-stopped", model: model.id, file: f.path, error: r.code });
+        await this.d.audit({ action: `${kind}-download-stopped`, model: model.id, file: f.path, error: r.code });
         return { ok: false, code: r.code, message: r.code === "cancelled" ? "Download stopped." : r.message };
       }
       if (wrote !== f.bytes || !(await this.hashOk(part, f))) {
         await fs.remove(part);
-        await this.d.audit({ action: "mlx-download-rejected", model: model.id, file: f.path });
+        await this.d.audit({ action: `${kind}-download-rejected`, model: model.id, file: f.path });
         return { ok: false, code: "mismatch", message: `${f.path} did not match the expected size or hash, so it was deleted. Try again later.` };
       }
       await fs.move(part, target);
@@ -175,7 +195,7 @@ export class MlxModels implements MlxInstalled {
       opts.progress?.(done, total);
     }
     await fs.writeText(join(dir, MARKER), JSON.stringify({ model: model.id, repo: model.repo, revision: model.revision }));
-    await this.d.audit({ action: "mlx-model-ready", model: model.id, revision: model.revision });
+    await this.d.audit({ action: `${kind}-model-ready`, model: model.id, revision: model.revision });
     return { ok: true };
   }
 
@@ -183,7 +203,7 @@ export class MlxModels implements MlxInstalled {
     const model = this.model(modelId);
     if (!model) return;
     await this.d.fs.remove(this.d.fs.dir(model.id));
-    await this.d.audit({ action: "mlx-model-removed", model: model.id });
+    await this.d.audit({ action: `${this.d.kind}-model-removed`, model: model.id });
   }
 
   private async fileOk(dir: string, f: MlxCatalogFile) {
@@ -195,6 +215,13 @@ export class MlxModels implements MlxInstalled {
     if (f.sha256) return (await this.d.fs.sha256(path)) === f.sha256;
     if (f.gitSha1) return gitBlobSha1(await this.d.fs.readBytes(path)) === f.gitSha1;
     return false;
+  }
+}
+
+/* MLX language models (M6b), for the mlx provider. */
+export class MlxModels extends ModelFiles<MlxCatalogModel> implements MlxInstalled {
+  constructor(d: { egress: Egress; fs: ModelFs; audit: (detail: Record<string, unknown>) => Promise<void>; catalog?: readonly MlxCatalogModel[] }) {
+    super({ ...d, catalog: d.catalog ?? MLX_CATALOG, kind: "mlx", url: mlxFileUrl });
   }
 }
 

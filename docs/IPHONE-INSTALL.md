@@ -193,6 +193,27 @@ set up; the bigger the model, the better it uses what it reads.
 It searches Wikipedia only (not the whole web), and cannot read pages that need a sign-in or
 JavaScript.
 
+## Images (D23)
+
+Acceptance test T18 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md). Needs about 1.1 GB free on the
+phone; use Wi-Fi.
+
+1. Turn on **Settings → Network → Internet**. In **Settings → On-device models → Image model**, tap
+   **Download…** beside *Stable Diffusion 2.1 base (Core ML)*, check the size, and tap **Download**.
+   Wait for *On this iPhone*. Internet can go off again: pictures need no network.
+2. An **Images** tab appears. Describe a picture, for example "a fortress of ice crystals at dawn,
+   digital painting", and tap **Make picture**. The first time, *Loading the model…* can last a few
+   minutes while iOS prepares it for the Neural Engine; then *Step 1 of 20* … counts up, and the
+   picture appears under *Your pictures* with its description, steps and seed.
+3. Make another with airplane mode on: it works the same.
+4. Tap **Stop** while one is being made: *Stopped. No picture was kept.*
+5. **Share…** a picture: the share sheet offers *Save Image* (to Photos) and Files. **Delete…** asks
+   first, then removes it.
+6. **Settings → This build** shows *Image generation: available*.
+
+If the app closes while the model loads, the phone did not have enough memory free: close other
+apps and try again; *Quick* uses the same memory but finishes sooner.
+
 ## Progress and System sessions (M6)
 
 Acceptance test T15 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md).
@@ -237,6 +258,7 @@ LM Studio is optional; the app works without it.
 | Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
 | A photo or scan imports as "Needs OCR" | This build's **Documents** row says whether text recognition is in the app. If it is and the import still fails, the document's notes give the reason. |
 | Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has, built in and Apple contextual. If neither, use LM Studio on your network instead. |
+| The app closes during *Loading the model…* in Images | iOS ran out of memory for the app. Close other apps (and reopen The Fortress so no chat model is loaded), then try again. |
 | *Search the web* says "Nothing usable was found" | Wikipedia had no article for the words in the message. Name the subject more plainly ("Battle of Hastings" rather than "that 1066 fight"), or paste a link to the page you mean. |
 | A question about a verse gets the wrong passage | Write the reference as book chapter:verse ("John 3:16", "1 Corinthians 13:4"): passages containing exactly that reference come first. Abbreviations ("1 Cor") are not recognised. |
 | The Apple contextual download fails | Internet must be on in Settings → Network, and the iPhone online; the audit log shows the outcome. Try again later: iOS fetches it from Apple. |

@@ -1,11 +1,11 @@
-/* The MLX config plugin (M6b): the Swift packages are added to the app target, pinned, once. */
+/* The native-packages config plugin (M6b, D23): the Swift packages are added to the app target, pinned, once. */
 import { expect, test } from "@jest/globals";
 import path from "node:path";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const xcode = require("xcode");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { addPackages, PACKAGES } = require("../plugins/with-mlx.js");
+const { addPackages, ENGINES, PACKAGES } = require("../plugins/with-mlx.js");
 
 function load() {
   const project = xcode.project(path.join(__dirname, "fixtures", "minimal.pbxproj"));
@@ -27,13 +27,14 @@ test("adds each Swift package pinned to an exact version, links its products, an
     PACKAGES.map((p: { url: string; version: string }) => [`"${p.url}"`, { kind: "exactVersion", version: p.version }]),
   );
   const products = real(objects.XCSwiftPackageProductDependency).map((d) => d.productName);
-  expect(products).toEqual(["MLX", "MLXLLM", "MLXLMCommon", "Tokenizers"]);
+  expect(products).toEqual(["MLX", "MLXLLM", "MLXLMCommon", "Tokenizers", "StableDiffusion"]);
 
   const target = real(objects.PBXNativeTarget)[0]!;
-  expect((target.packageProductDependencies as unknown[]).length).toBe(4);
+  expect((target.packageProductDependencies as unknown[]).length).toBe(5);
   const phase = real(objects.PBXFrameworksBuildPhase)[0]!;
-  expect((phase.files as unknown[]).length).toBe(4);
-  expect((real(objects.PBXProject)[0]!.packageReferences as unknown[]).length).toBe(3);
+  expect((phase.files as unknown[]).length).toBe(5);
+  expect((real(objects.PBXProject)[0]!.packageReferences as unknown[]).length).toBe(4);
+  expect(text).toContain('version = 1.1.1;');
 
   // What Xcode reads back.
   expect(text).toContain('kind = exactVersion;');
@@ -42,10 +43,13 @@ test("adds each Swift package pinned to an exact version, links its products, an
   expect(text).toContain('/* MLXLLM in Frameworks */');
 });
 
-test("the engine imports FortressMLX as internal, as Expo's generated provider does (Swift 6 rejects a mix)", () => {
+test("each engine imports its Expo module as internal, as Expo's generated provider does (Swift 6 rejects a mix)", () => {
   const { readFileSync } = require("node:fs") as typeof import("node:fs");
-  const swift = readFileSync(path.join(__dirname, "../modules/fortress-mlx/app/FortressMLXEngineImpl.swift"), "utf8");
-  expect(swift).toMatch(/^internal import FortressMLX$/m);
-  expect(swift).not.toMatch(/^import FortressMLX$/m);
-  expect(swift).not.toMatch(/^\s*public /m);
+  expect(ENGINES.map((e: { file: string }) => e.file)).toEqual(["FortressMLXEngineImpl.swift", "FortressImagesEngineImpl.swift"]);
+  for (const [module, file, pod] of [["fortress-mlx", "FortressMLXEngineImpl.swift", "FortressMLX"], ["fortress-images", "FortressImagesEngineImpl.swift", "FortressImages"]]) {
+    const swift = readFileSync(path.join(__dirname, `../modules/${module}/app/${file}`), "utf8");
+    expect(swift).toMatch(new RegExp(`^internal import ${pod}$`, "m"));
+    expect(swift).not.toMatch(new RegExp(`^import ${pod}$`, "m"));
+    expect(swift).not.toMatch(/^\s*public /m);
+  }
 });

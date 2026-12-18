@@ -288,6 +288,7 @@ and each of its tools stays off for every personality until the person turns it 
 | T14 | MLX on the iPhone: with Internet on, download Qwen3 0.6B after confirming its size; the audit log shows each file request; then with Internet off and in Airplane Mode a reply streams and Stop works; deleting the model frees the space (added at M6) |
 | T16 | Qwen3.5 4B on the iPhone: the memory figure in *This build* and the "May not fit" warning agree; downloaded on Wi-Fi after confirming its size, it answers with no network, or, if iOS closes the app while loading it, the figure is recorded and the smaller models still work (added with D21) |
 | T17 | Web research on the iPhone: with Internet on, *Search the web* answers from Wikipedia with numbered citations and a *Sources (web)* list; a pasted link is read instead of searching; *Web report* gives a titled report; each request is in the audit log; with Internet off nothing is sent (added with D22) |
+| T18 | Images on the iPhone: the image model downloads (1.07 GB) and the Images tab appears; a picture is made from a description, also in airplane mode, with step progress; Stop keeps nothing; Share offers Save Image; Delete asks first; *This build* says Image generation is available (added with D23) |
 | T15 | Progress on the iPhone: off by default (no tab); switched on, a track, a skill with a level and a daily quest; Done adds the quest's XP once a day; in a System session with Apple's model, a proposal waits on the Progress tab and counts only after Confirm; an export includes the records (added at M6) |
 
 **Results on the owner's iPhone 15 Pro** (sideloaded with Sideloadly and a free Apple ID; build of
@@ -482,5 +483,16 @@ ad8f0b3, iPhone build run 49567650306):
      HTML reader and chunker.
    * *Screens*: *Search the web* / *Web report* above the message box (iPhone), a select beside it
      (browser), for one message.
+13. **M6f: images (D23). Built (2026-12-18), needs the iPhone (T18):**
+   * *Spec*: `contracts/images-spec.md`.
+   * *Native*: the `FortressImages` Expo module (events, status, start, cancel) and its engine in the
+     app target, calling Apple's `ml-stable-diffusion` 1.1.1 (added by `plugins/with-mlx.js`
+     beside MLX). `check-app.sh` checks the module, the engine and Core ML are in the app;
+     `smoke.sh` reads the *Image generation* row in the Simulator.
+   * *App*: the MLX downloader generalised (`ModelFiles`, nested folders) and reused for the image
+     model (`image-models.ts`); `ImageStudio` (`images.ts`) makes, keeps, lists and deletes
+     pictures; *Delete all data* includes them.
+   * *Screens*: the *Image model* section in *On-device models*, the *Images* tab (listed once the
+     model is ready), the *This build* row.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

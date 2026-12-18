@@ -15,6 +15,8 @@ import { createExtractor, createWebResearcher, decodeUtf8, type OcrReader, type 
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
 import { buildProvider, embeddingAccess, type FoundationModelsBridge, type MlxBridge, type MlxCatalogModel } from "@fortress/providers";
 import { MlxModels, type ModelFs } from "./mlx-models.ts";
+import { type ImageCatalogModel, ImageModels } from "./image-models.ts";
+import { type GalleryFs, type ImageBridge, ImageStudio } from "./images.ts";
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
 import type { DeviceFiles } from "./device-files.ts";
@@ -38,6 +40,8 @@ export interface RuntimeOptions {
   foundationModels?: FoundationModelsBridge | null;
   /* MLX models (M6b): the native module and where model files are kept; null when this build has none. */
   mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] } | null;
+  /* On-device images (D23): the native engine, the model files' folder and the pictures' folder. */
+  images?: { bridge: ImageBridge; fs: ModelFs; gallery: GalleryFs; catalog?: readonly ImageCatalogModel[]; randomSeed?: () => number } | null;
   /* SHA-256 of imported files (the library's duplicate check). */
   hash: Hasher;
   /* PDF text and text recognition (the documents module); without them, PDFs and images are kept
@@ -72,6 +76,8 @@ export class Runtime {
   readonly mlx: MlxBridge | null;
   readonly mlxModels: MlxModels | null;
   private readonly mlxDeps: { bridge: MlxBridge; installed: MlxModels } | null;
+  readonly imageModels: ImageModels | null;
+  readonly images: ImageStudio | null;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -90,6 +96,13 @@ export class Runtime {
     this.mlxModels = opts.mlx ? new MlxModels({ egress: this.egress, fs: opts.mlx.fs, audit: (d) => this.audit("data", d), ...(opts.mlx.catalog ? { catalog: opts.mlx.catalog } : {}) }) : null;
     this.mlxDeps = this.mlx && this.mlxModels ? { bridge: this.mlx, installed: this.mlxModels } : null;
     const mlx = this.mlxDeps;
+    this.imageModels = opts.images ? new ImageModels({ egress: this.egress, fs: opts.images.fs, audit: (d) => this.audit("data", d), ...(opts.images.catalog ? { catalog: opts.images.catalog } : {}) }) : null;
+    this.images = opts.images && this.imageModels
+      ? new ImageStudio({
+        bridge: opts.images.bridge, models: this.imageModels, fs: opts.images.gallery, ids, clock, audit: (d) => this.audit("data", d),
+        ...(opts.images.randomSeed ? { randomSeed: opts.images.randomSeed } : {}),
+      })
+      : null;
     this.personalities = new PersonalityService(store, clock, ids);
     this.memories = new MemoryService(store, clock, ids);
     this.files = opts.files ?? null;
@@ -321,6 +334,7 @@ export class Runtime {
 
   async wipe() {
     await this.store.wipe();
+    await this.images?.clear(); // pictures are the person's data too (images-spec §3)
     await this.audit("data", { action: "wipe" });
     await this.init();
   }

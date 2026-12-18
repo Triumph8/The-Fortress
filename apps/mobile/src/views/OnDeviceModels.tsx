@@ -1,13 +1,13 @@
-/* Settings → On-device models (M6b): open models that run on this iPhone with MLX. Each one is
-   downloaded only when the person taps Download and confirms the size; the download needs the
-   Internet switch and goes through the network gateway (recorded in the audit log). Files are
-   checked against the sizes and hashes the app ships with before the model can be used. */
-import { type MlxCatalogModel, mlxDownloadBytes, type MlxStatus } from "@fortress/providers";
+/* Settings → On-device models: open models that run on this iPhone with MLX (M6b), and the image
+   model (D23). Each one is downloaded only when the person taps Download and confirms the size; the
+   download needs the Internet switch and goes through the network gateway (recorded in the audit
+   log). Files are checked against the sizes and hashes the app ships with before the model can be used. */
+import type { MlxCatalogModel } from "@fortress/providers";
 import { NETWORK_SETTINGS } from "@fortress/core";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { errorText, useApp } from "../context.ts";
-import type { DownloadJob, ModelState } from "../mlx-models.ts";
+import type { DownloadableModel, DownloadJob, ModelFiles, ModelState } from "../mlx-models.ts";
 import { Button, Muted, Notice, Panel, SectionLabel, Tag } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
@@ -20,57 +20,21 @@ const WHY_NOT: Record<string, string> = {
   "not-in-build": "This build of the app does not include MLX.",
 };
 
+type Status = { availability: "available" | "unavailable"; reason?: string; memoryBytes?: number };
+
+const IMAGE_WHY_NOT: Record<string, string> = {
+  simulator: "Images cannot be made in the iOS Simulator; they are made on the iPhone itself. You can still download the model here.",
+  "not-in-build": "This build of the app does not include image generation.",
+};
+
 export function OnDeviceModels() {
   const { runtime, version, changed } = useApp();
-  const models = runtime.mlxModels;
-  const [states, setStates] = useState<ModelState[] | null>(null);
-  const [status, setStatus] = useState<MlxStatus | null>(null);
-  const [internet, setInternet] = useState(false);
   const [providerFor, setProviderFor] = useState<Set<string>>(new Set());
-  const [jobs, setJobs] = useState<Record<string, DownloadJob>>({});
-  const [asking, setAsking] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ id: string; text: string; tone: "amber" | "danger" } | null>(null);
-
-  const load = useCallback(async () => {
-    if (!models) return;
-    const [list, st, settings, configs] = await Promise.all([
-      models.list(), runtime.mlx?.status() ?? null, runtime.settings(), runtime.store.listProviderConfigs(),
-    ]);
-    setStates(list);
-    setStatus(st);
-    setInternet(settings[NETWORK_SETTINGS.internet] === true);
-    setProviderFor(new Set(configs.filter((c) => c.kind === "mlx").map((c) => String(c.options.model ?? ""))));
-  }, [models, runtime]);
-
   useEffect(() => {
-    void load().catch((e) => setMessage({ id: "", text: errorText(e), tone: "danger" }));
-  }, [load, version]);
+    void runtime.store.listProviderConfigs().then((configs) => setProviderFor(new Set(configs.filter((c) => c.kind === "mlx").map((c) => String(c.options.model ?? "")))));
+  }, [runtime, version]);
+  if (!runtime.mlxModels && !runtime.imageModels) return null;
 
-  useEffect(() => {
-    if (!models) return;
-    const read = () => setJobs(models.jobs());
-    read();
-    return models.watch(read);
-  }, [models]);
-
-  if (!models) return null;
-
-  const download = async (m: MlxCatalogModel) => {
-    setAsking(null);
-    setMessage(null);
-    const r = await models.start(m.id);
-    if (r.ok) setMessage({ id: m.id, text: `${m.title} is downloaded and checked.`, tone: "amber" });
-    else if (r.code === "policy-blocked") setMessage({ id: m.id, text: "Blocked: switch on Internet in Network above, then try again.", tone: "amber" });
-    else if (r.code !== "cancelled" && r.code !== "busy") setMessage({ id: m.id, text: r.message, tone: "danger" });
-    await load();
-  };
-  const remove = async (m: MlxCatalogModel) => {
-    setDeleting(null);
-    await models.remove(m.id);
-    await load();
-    changed();
-  };
   const use = async (m: MlxCatalogModel) => {
     const c = await runtime.saveProvider({ kind: "mlx", display_name: `${m.title} · MLX`, endpoint: "", enabled: true, options: { model: m.id } });
     const settings = await runtime.settings();
@@ -80,16 +44,82 @@ export function OnDeviceModels() {
 
   return (
     <Panel label="On-device models">
-      <SectionLabel>On-device models</SectionLabel>
-      <Muted small>
-        Open models that run on this iPhone with MLX: once downloaded, they answer with no network at all. Downloading needs Internet
-        switched on, and only happens when you tap Download. Files come from Hugging Face and are checked against the sizes and hashes
-        built into the app. They are left out of iPhone backups, and can be deleted here.
-      </Muted>
-      {status && status.availability !== "available" && <Notice>{WHY_NOT[status.reason ?? ""] ?? `MLX is not available (${status.reason ?? "no reason given"}).`}</Notice>}
+      {runtime.mlxModels && (
+        <ModelSection
+          title="On-device models" models={runtime.mlxModels} status={() => runtime.mlx?.status() ?? Promise.resolve(null)} whyNot={WHY_NOT} engine="MLX"
+          intro={"Open models that run on this iPhone with MLX: once downloaded, they answer with no network at all. Downloading needs Internet switched on, and only happens when you tap Download. Files come from Hugging Face and are checked against the sizes and hashes built into the app. They are left out of iPhone backups, and can be deleted here."}
+          action={(m) => providerFor.has(m.id)
+            ? <Muted small>Listed under AI providers.</Muted>
+            : <Button small title="Use for chats" label={`Use ${m.title} for chats`} onPress={() => void use(m)} />}
+        />
+      )}
+      {runtime.imageModels && (
+        <ModelSection
+          title="Image model" models={runtime.imageModels} status={() => runtime.images?.status() ?? Promise.resolve(null)} whyNot={IMAGE_WHY_NOT} engine="Image generation"
+          intro={"Makes pictures from a description on this iPhone, with no network, once downloaded. Same rules as above: you choose when to download, the files are checked, kept out of backups, and can be deleted here. Once it is on this iPhone, the Images tab appears."}
+          action={() => <Muted small>Ready: open the Images tab.</Muted>}
+        />
+      )}
+    </Panel>
+  );
+}
+
+function ModelSection<M extends DownloadableModel>({ title, intro, models, status: readStatus, whyNot, engine, action }: {
+  title: string; intro: string; models: ModelFiles<M>; status: () => Promise<Status | null>; whyNot: Record<string, string>; engine: string;
+  action: (m: M) => ReactNode;
+}) {
+  const { runtime, version, changed } = useApp();
+  const [states, setStates] = useState<ModelState<M>[] | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [internet, setInternet] = useState(false);
+  const [jobs, setJobs] = useState<Record<string, DownloadJob>>({});
+  const [asking, setAsking] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ id: string; text: string; tone: "amber" | "danger" } | null>(null);
+
+  const load = useCallback(async () => {
+    const [list, st, settings] = await Promise.all([models.list(), readStatus(), runtime.settings()]);
+    setStates(list);
+    setStatus(st);
+    setInternet(settings[NETWORK_SETTINGS.internet] === true);
+  }, [models, runtime, readStatus]);
+
+  useEffect(() => {
+    void load().catch((e) => setMessage({ id: "", text: errorText(e), tone: "danger" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models, runtime, version]);
+
+  useEffect(() => {
+    const read = () => setJobs(models.jobs());
+    read();
+    return models.watch(read);
+  }, [models]);
+
+  const download = async (m: M) => {
+    setAsking(null);
+    setMessage(null);
+    const r = await models.start(m.id);
+    if (r.ok) setMessage({ id: m.id, text: `${m.title} is downloaded and checked.`, tone: "amber" });
+    else if (r.code === "policy-blocked") setMessage({ id: m.id, text: "Blocked: switch on Internet in Network above, then try again.", tone: "amber" });
+    else if (r.code !== "cancelled" && r.code !== "busy") setMessage({ id: m.id, text: r.message, tone: "danger" });
+    await load();
+    changed();
+  };
+  const remove = async (m: M) => {
+    setDeleting(null);
+    await models.remove(m.id);
+    await load();
+    changed();
+  };
+
+  return (
+    <>
+      <SectionLabel>{title}</SectionLabel>
+      <Muted small>{intro}</Muted>
+      {status && status.availability !== "available" && <Notice>{whyNot[status.reason ?? ""] ?? `${engine} is not available (${status.reason ?? "no reason given"}).`}</Notice>}
       {states?.map(({ model: m, state, bytesOnDisk }) => {
         const job = jobs[m.id];
-        const size = mlxDownloadBytes(m);
+        const size = m.files.reduce((n, f) => n + f.bytes, 0);
         const tight = m.runMemoryBytes && status?.memoryBytes && status.memoryBytes < m.runMemoryBytes;
         return (
           <View key={m.id} style={s.model} accessibilityLabel={m.title}>
@@ -140,8 +170,7 @@ export function OnDeviceModels() {
                   ? <Button small title={state === "partial" ? "Continue download…" : "Download…"} label={`Download ${m.title}`} onPress={() => setAsking(m.id)} />
                   : <Muted small>Switch on Internet in Network above to download.</Muted>
               ) : null}
-              {state === "ready" && !providerFor.has(m.id) && <Button small title="Use for chats" label={`Use ${m.title} for chats`} onPress={() => void use(m)} />}
-              {state === "ready" && providerFor.has(m.id) && <Muted small>Listed under AI providers.</Muted>}
+              {state === "ready" && action(m)}
               {!job && state !== "absent" && deleting !== m.id && (
                 <Button small tone="ghost" title="Delete…" label={`Delete ${m.title}…`} onPress={() => setDeleting(m.id)} />
               )}
@@ -149,7 +178,7 @@ export function OnDeviceModels() {
           </View>
         );
       })}
-    </Panel>
+    </>
   );
 }
 

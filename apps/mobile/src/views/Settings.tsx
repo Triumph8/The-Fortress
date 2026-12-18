@@ -537,6 +537,7 @@ function Build() {
     ["Documents (PDF, OCR)", documentsText(info.documents)],
     ["Sentence embeddings", embeddingsText(info.embeddings, info.contextual)],
     ["MLX models", mlxText(info.mlx)],
+    ["Image generation", mlxText(info.images ?? null)],
   ] : [];
   return (
     <Panel label="This build">

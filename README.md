@@ -71,6 +71,12 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   chosen model writes the answer from those pages with numbered citations, and the reply keeps the
   list of sources. No AI service is involved.
 
+* **Images** ([spec](contracts/images-spec.md), D23, iPhone): describe a picture and Stable
+  Diffusion makes it on the phone, with no network (512 × 512, about half a minute). The model
+  (1.07 GB) is downloaded in *Settings → On-device models* only when you ask; then an *Images* tab
+  appears. Pictures are kept with how they were made, and can be shared or deleted. The model has
+  no filter for unsuitable pictures.
+
 * **Dashboard** (M6): models and whether they are available, the network switches, storage, the
   library's indexes, the last export, and what needs your attention, on one screen.
 
@@ -160,7 +166,7 @@ npm test
 
 ```
 npm run check          # architecture lint, typecheck, 608 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 96 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check:mobile   # the iPhone app: typecheck, 103 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

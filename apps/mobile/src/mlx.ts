@@ -62,10 +62,10 @@ export function bridgeOver(mod: Pick<MlxNative, "status" | "start" | "cancel" | 
   };
 }
 
-/* Model files in the app's documents folder, under mlx-models/. Paths given to Swift are plain
+/* Model files in the app's documents folder, under mlx-models/ (or image-models/). Paths given to Swift are plain
    file paths, without the file:// prefix. */
-export function expoModelFs(excludeFromBackup: (path: string) => Promise<void>): ModelFs {
-  const root = new Directory(Paths.document, "mlx-models");
+export function expoModelFs(excludeFromBackup: (path: string) => Promise<void>, folder = "mlx-models"): ModelFs {
+  const root = new Directory(Paths.document, folder);
   const plain = (uri: string) => decodeURIComponent(uri.replace(/^file:\/\//, ""));
   const file = (path: string) => new File(`file://${encodeURI(path)}`);
   return {
