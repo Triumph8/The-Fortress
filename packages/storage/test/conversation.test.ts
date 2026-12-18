@@ -1,7 +1,7 @@
 /* The conversation turn end to end (core service + real SQLite): acceptance 10, 11, 14, 15. */
-import { MemoryService } from "@fortress/core";
+import { ConversationService, DEFAULT_PERSONA, MemoryService, NETWORK_SETTINGS, WEB_HEADER, WEB_REPORT_HEADER } from "@fortress/core";
 import { describe, expect, it } from "vitest";
-import { collect, handle, ids, scripted, service } from "./helpers.ts";
+import { collect, freshStore, handle, ids, scripted, service, testClock } from "./helpers.ts";
 
 const never = { aborted: false, addEventListener() {}, removeEventListener() {} };
 const kinds = (events: { type: string }[]) => events.map((e) => e.type);
@@ -129,5 +129,72 @@ describe("conversation turn", () => {
     const c = await svc.create();
     const events = await collect(svc.send(c.id, "Hi", never));
     expect(events[1]).toMatchObject({ type: "meta", model: "custom-7b" });
+  });
+});
+
+describe("web research for one message (web-spec)", () => {
+  const PSALM = { title: "Psalm 23", url: "https://en.wikipedia.org/wiki/Psalm_23", site: "Wikipedia" };
+  const researcher = (passages = [{ source: PSALM, heading: "", text: "The Lord is my shepherd." }], problems: string[] = []) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      web: { async research(q: string) {
+        asked.push(q);
+        return { mode: "wikipedia" as const, query: "psalm 23", sources: [PSALM], passages, problems, blocked: false };
+      } },
+    };
+  };
+  async function setup(r: ReturnType<typeof researcher>, internet = true) {
+    const { store, driver } = await freshStore();
+    const clock = testClock();
+    const provider = scripted("mock", { pieces: ["It says [1]."] });
+    const svc = new ConversationService({ store, clock, ids: ids(clock), persona: DEFAULT_PERSONA, providers: async () => [handle(provider)], web: r.web });
+    if (internet) await store.setSetting(NETWORK_SETTINGS.internet, true);
+    return { store, driver, svc, provider };
+  }
+
+  it("with Internet off nothing is fetched or asked, and the message is kept", async () => {
+    const r = researcher();
+    const { svc, store, provider } = await setup(r, false);
+    const c = await svc.create();
+    const events = await collect(svc.send(c.id, "What is Psalm 23?", never, { web: "answer" }));
+    expect(kinds(events)).toEqual(["user", "notice", "done"]);
+    expect(events[1]).toMatchObject({ code: "policy-blocked", message: "Web search needs Internet switched on in Settings → Network. Your message was saved; nothing was sent." });
+    expect(r.asked).toEqual([]);
+    expect(provider.lastMessages).toEqual([]);
+    expect((await store.listMessages(c.id)).map((m) => m.role)).toEqual(["user"]);
+  });
+
+  it("passages go into the prompt as web material, and the reply keeps its sources", async () => {
+    const r = researcher();
+    const { svc, store, provider } = await setup(r);
+    const c = await svc.create();
+    const events = await collect(svc.send(c.id, "What is Psalm 23?", never, { web: "answer" }));
+    expect(kinds(events)).toEqual(["user", "web", "meta", "delta", "delta", "done"]);
+    expect(events[1]).toMatchObject({ type: "web", included: 1 });
+    expect(r.asked).toEqual(["What is Psalm 23?"]);
+    const system = provider.lastMessages[0]!.content;
+    expect(system).toContain(WEB_HEADER + "\n\n[1] Psalm 23 (Wikipedia, https://en.wikipedia.org/wiki/Psalm_23)\n\"\"\"\nThe Lord is my shepherd.\n\"\"\"");
+    expect(system).not.toContain("Write the answer as a report");
+    const reply = (await store.listMessages(c.id))[1]!;
+    expect(reply.content).toBe("It says [1].\n\n---\nSources (web):\n- [1] Psalm 23 (Wikipedia): https://en.wikipedia.org/wiki/Psalm_23");
+  });
+
+  it("a web report asks for a report, with more room for it", async () => {
+    const { svc, provider } = await setup(researcher());
+    const c = await svc.create();
+    const events = await collect(svc.send(c.id, "Psalm 23", never, { web: "report" }));
+    expect(provider.lastMessages[0]!.content).toContain(WEB_REPORT_HEADER);
+    expect((events.find((e) => e.type === "meta") as { prompt: { replyReserve: number } }).prompt.replyReserve).toBe(1365); // 4096 / 3
+  });
+
+  it("when nothing usable is found, the person is told, and the model answers without sources", async () => {
+    const { svc, store, provider } = await setup(researcher([], ["Wikipedia has no article matching “zz”."]));
+    const c = await svc.create();
+    const events = await collect(svc.send(c.id, "zz", never, { web: "answer" }));
+    const notice = events.find((e) => e.type === "notice") as { code: string; message: string };
+    expect(notice).toMatchObject({ code: "web", message: "Nothing usable was found on the web for this message (Wikipedia has no article matching “zz”.). The reply below is the model's own, without web sources." });
+    expect(provider.lastMessages[0]!.content).not.toContain(WEB_HEADER);
+    expect((await store.listMessages(c.id))[1]!.content).toBe("It says [1].");
   });
 });

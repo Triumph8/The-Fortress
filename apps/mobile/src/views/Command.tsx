@@ -1,10 +1,11 @@
 /* Command: talk with the Fortress. Threads, streaming replies, Stop (the partial reply is kept and
    marked), per-conversation options (agent, library, project), the library passages each reply
    drew on, and the same notices as the web app when no provider can answer. With a model that can
-   call tools, each call is shown, and calls that need the user's approval wait on a card here. */
+   call tools, each call is shown, and calls that need the user's approval wait on a card here.
+   "Web" above the message box reads the web for the next message only (web-spec, D22). */
 import {
   type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality, PROGRESSION_SETTING,
-  type RetrievalEvent,
+  type RetrievalEvent, type WebMode,
 } from "@fortress/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native";
@@ -41,6 +42,7 @@ export function CommandScreen() {
   const [progressOn, setProgressOn] = useState(false);
   const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
   const [liveSources, setLiveSources] = useState<SourceList | null>(null);
+  const [webMode, setWebMode] = useState<WebMode | "off">("off"); // for the next message only
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const active = threads.find((t) => t.id === activeId) ?? null;
@@ -113,7 +115,9 @@ export function CommandScreen() {
       const controller = new AbortController();
       abortRef.current = controller;
       setDraft("");
-      setStreaming({ text: "", meta: null, using: null });
+      const web = webMode === "off" ? undefined : webMode;
+      setWebMode("off");
+      setStreaming({ text: "", meta: null, using: web ? "the web" : null });
       // A call waits here until the person answers; Stop counts as "don't allow".
       const approve = (request: ApprovalRequest) =>
         new Promise<boolean>((resolve) => {
@@ -126,11 +130,12 @@ export function CommandScreen() {
           controller.signal.addEventListener("abort", stop, { once: true });
           setApproval({ request, answer });
         });
-      for await (const ev of svc.send(id, text, controller.signal, { approve })) {
+      for await (const ev of svc.send(id, text, controller.signal, { approve, ...(web ? { web } : {}) })) {
         if (ev.type === "user") {
           setMessages((m) => [...m, ev.message]);
           void loadThreads();
         } else if (ev.type === "meta") setStreaming((s) => (s ? { ...s, meta: ev } : s));
+        else if (ev.type === "web") setStreaming((s) => (s ? { ...s, using: null } : s));
         else if (ev.type === "delta") setStreaming((s) => (s ? { ...s, text: s.text + ev.text, using: null } : s));
         else if (ev.type === "tool-start") setStreaming((s) => (s ? { ...s, using: ev.title } : s));
         else if (ev.type === "tool") {
@@ -253,6 +258,18 @@ export function CommandScreen() {
         </ScrollView>
       )}
 
+      {!streaming && (
+        <View style={s.webBar}>
+          <Choice label="Web for this message" value={webMode} onChange={setWebMode}
+            options={[{ value: "off", label: "No web" }, { value: "answer", label: "Search the web" }, { value: "report", label: "Web report" }]} />
+          {webMode !== "off" && (
+            <Muted small>
+              Searches Wikipedia, or reads the https:// links in your message, over this iPhone's internet connection (Internet must be on in
+              Settings → Network). The model on your chosen provider writes the reply from what it reads, with numbered sources.
+            </Muted>
+          )}
+        </View>
+      )}
       <View style={s.composer}>
         <TextInput
           accessibilityLabel="Message" placeholder="Message the Fortress" placeholderTextColor={color.muted}
@@ -301,6 +318,7 @@ const s = StyleSheet.create({
   who: { ...font.label, fontSize: 10, color: "#0d4f8f", marginBottom: 2 },
   text: { ...font.body, color: color.text },
   meta: { ...font.small, fontSize: 11.5, color: color.muted, marginTop: 4 },
+  webBar: { paddingHorizontal: 10, paddingTop: 4, backgroundColor: "rgba(255,255,255,0.9)", borderTopWidth: 1, borderTopColor: color.line },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, backgroundColor: "rgba(255,255,255,0.9)", borderTopWidth: 1, borderTopColor: color.line },
   input: { flex: 1, ...font.body, color: color.ice, maxHeight: 120, backgroundColor: color.field, borderWidth: 1, borderColor: color.lineHi, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
 });

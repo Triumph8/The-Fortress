@@ -11,7 +11,7 @@ import {
   builtinTools, localDate, ProgressionService, progressionTools, type McpServer, type ToolDefinition, type ToolSource,
   systemStatus, type SystemStatus, checkPolicy,
 } from "@fortress/core";
-import { createExtractor, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
+import { createExtractor, createWebResearcher, decodeUtf8, type OcrReader, type PdfReader } from "@fortress/ingest";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
 import { buildProvider, embeddingAccess, type FoundationModelsBridge, type MlxBridge, type MlxCatalogModel } from "@fortress/providers";
 import { MlxModels, type ModelFs } from "./mlx-models.ts";
@@ -108,6 +108,7 @@ export class Runtime {
     ];
     this.conversations = new ConversationService({
       store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools, progression: this.progression,
+      web: createWebResearcher(this.egress),
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, foundationModels, mlx, ...(pause ? { pause } : {}) });

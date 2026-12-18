@@ -286,6 +286,8 @@ and each of its tools stays off for every personality until the person turns it 
 | T12 | Offline on the iPhone: import a PDF, a Word file and a photo of a page (OCR, marked with its confidence); search them; semantic search with the built-in embedding; an export saved through the share sheet imports again after a preview (added at M4) |
 | T13 | Tools on the iPhone with Apple's model: a call that writes asks with its exact arguments; Allow runs it, Don't allow and Stop do not; each call is shown and audited; Personality → Tools changes what the agent may do (added at M5) |
 | T14 | MLX on the iPhone: with Internet on, download Qwen3 0.6B after confirming its size; the audit log shows each file request; then with Internet off and in Airplane Mode a reply streams and Stop works; deleting the model frees the space (added at M6) |
+| T16 | Qwen3.5 4B on the iPhone: the memory figure in *This build* and the "May not fit" warning agree; downloaded on Wi-Fi after confirming its size, it answers with no network, or, if iOS closes the app while loading it, the figure is recorded and the smaller models still work (added with D21) |
+| T17 | Web research on the iPhone: with Internet on, *Search the web* answers from Wikipedia with numbered citations and a *Sources (web)* list; a pasted link is read instead of searching; *Web report* gives a titled report; each request is in the audit log; with Internet off nothing is sent (added with D22) |
 | T15 | Progress on the iPhone: off by default (no tab); switched on, a track, a skill with a level and a daily quest; Done adds the quest's XP once a day; in a System session with Apple's model, a proposal waits on the Progress tab and counts only after Confirm; an export includes the records (added at M6) |
 
 **Results on the owner's iPhone 15 Pro** (sideloaded with Sideloadly and a free Apple ID; build of
@@ -447,7 +449,8 @@ ad8f0b3, iPhone build run 49567650306):
      checks that it is compiled in, that its GPU kernels are bundled, and that the Simulator
      reports "not available in the Simulator". Replies need the iPhone (T14).
    * *Memory*: a free Apple ID cannot sign the increased-memory entitlement, so only small models
-     are offered (the largest is about 0.9 GB).
+     were offered at first (the largest about 0.9 GB); Qwen3.5 4B was added later with a memory
+     warning (M6d, D21).
 10. **M6c: progression (D10). Built (2026-12-15), needs the iPhone (T15):**
    * *Spec*: `contracts/progression-spec.md` (records, XP formulas, periods, the System's tools and
      prompt block); conformance vectors in `contracts/conformance/progression/` and two new
@@ -461,5 +464,23 @@ ad8f0b3, iPhone build run 49567650306):
      session (Command). Off, nothing of it reaches the model.
    * *Screens*: Progress (web route; iPhone tab shown only while on), the switch in Settings, and
      the System session toggle in Command's options. No reminders, no penalties (owner's choices).
+11. **M6d: Qwen3.5 4B (D21). Built (2026-12-18), needs the iPhone (T16):** one more catalog entry
+   (`mlx-community/Qwen3.5-4B-4bit`, pinned, hashed, including `chat_template.jinja`, which
+   swift-transformers 1.3.0 reads), and `runMemoryBytes` for models over 1 GB, which *On-device
+   models* compares with the memory iOS reports free for the app. No engine change: mlx-swift-lm
+   3.32.3 already loads `qwen3_5` and drops its image encoder; Qwen3.5 uses Qwen3's
+   `enable_thinking` switch and `<think>` tags (family `qwen3`).
+12. **M6e: web research (D22). Built (2026-12-18), needs the iPhone (T17):**
+   * *Spec*: `contracts/web-spec.md`; vectors in `contracts/conformance/web/`; prompt-spec part 6
+     takes the web header.
+   * *Core* (`packages/core/src/web.ts`): types, `webUrls`, `searchTerms`, `rankWebPassages`
+     (BM25), citations and the sources footer; `ConversationService.send(…, { web })` checks the
+     Internet switch, reads, puts passages in the prompt (tainting the turn) and keeps the sources
+     with the reply.
+   * *Fetching* (`packages/ingest/src/web.ts`): Wikipedia's API, or the linked pages, through
+     `Egress` (`json` and `download`, purposes `web:search` and `web:read`), with the library's
+     HTML reader and chunker.
+   * *Screens*: *Search the web* / *Web report* above the message box (iPhone), a select beside it
+     (browser), for one message.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import { DEFAULT_PERSONALITY_ID } from "@fortress/core";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { CommandScreen } from "../src/views/Command.tsx";
-import { mount } from "./harness.tsx";
+import { json, mount } from "./harness.tsx";
 
 const type = (text: string) => fireEvent.changeText(screen.getByLabelText("Message"), text);
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole("button", { name }));
@@ -29,6 +29,27 @@ describe("Command (iPhone)", () => {
     expect(screen.getByText("fortress-mock")).toBeTruthy();
     const [thread] = await runtime.store.listConversations();
     expect((await runtime.store.listMessages(thread!.id)).map((m) => [m.role, m.status])).toEqual([["user", "complete"], ["assistant", "complete"]]);
+  });
+
+  it("Search the web reads Wikipedia for that message only, through the gateway, and the reply lists its sources", async () => {
+    const wiki = async (url: string) => url.includes("list=search")
+      ? json(200, { query: { search: [{ title: "Psalm 23" }] } })
+      : json(200, { query: { pages: [{ title: "Psalm 23", extract: "Psalm 23 begins: The Lord is my shepherd.", fullurl: "https://en.wikipedia.org/wiki/Psalm_23" }] } });
+    const { runtime, transport } = await mount(<CommandScreen />, { transport: wiki as never, settings: { "network.internet.enabled": true } });
+    const p = await runtime.saveProvider({ kind: "mock", display_name: "Test", endpoint: "", enabled: true, options: {} });
+    await runtime.store.setSetting("default_provider_id", p.id);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Search the web" }));
+    expect(screen.getByText(/over this iPhone's internet connection/)).toBeTruthy();
+    await type("What is Psalm 23?");
+    await press("Send");
+    expect(await screen.findByText(/Sources \(web\)/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(transport.mock.calls.map(([url]) => url.slice(0, 41))).toEqual(["https://en.wikipedia.org/w/api.php?action", "https://en.wikipedia.org/w/api.php?action"]);
+    const [thread] = await runtime.store.listConversations();
+    const reply = (await runtime.store.listMessages(thread!.id))[1]!;
+    expect(reply.content).toMatch(/\n\n---\nSources \(web\):\n- \[1\] Psalm 23 \(Wikipedia\): https:\/\/en\.wikipedia\.org\/wiki\/Psalm_23$/);
+    expect((await runtime.store.listAudit(50)).filter((a) => a.kind === "egress").map((a) => (a.detail as { purpose: string }).purpose).reverse()).toEqual(["web:search", "web:read"]);
+    // Back to off for the next message.
+    expect(screen.getByRole("radio", { name: "No web" }).props.accessibilityState).toMatchObject({ selected: true });
   });
 
   it("Stop keeps the reply so far and marks it", async () => {

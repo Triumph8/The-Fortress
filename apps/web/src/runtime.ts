@@ -13,7 +13,7 @@ import {
 import { createBrowserEgress } from "@fortress/egress-web";
 import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fortress/mcp";
 import { viaLocalBridge } from "./local-bridge.ts";
-import { createExtractor, type PdfReader } from "@fortress/ingest";
+import { createExtractor, createWebResearcher, type PdfReader } from "@fortress/ingest";
 import { buildProvider, embeddingAccess } from "@fortress/providers";
 import { migrate, openWorkerDriver, type SqlDriver, SqliteStore, unzipBundle, zipBundle } from "@fortress/storage-web";
 
@@ -83,6 +83,7 @@ export class Runtime {
     ];
     this.conversations = new ConversationService({
       store, clock, ids, persona: DEFAULT_PERSONA, personalities: this.personalities, knowledge: this.knowledge, tools: this.tools, progression: this.progression,
+      web: createWebResearcher(this.egress),
       providers: async () =>
         (await store.listProviderConfigs()).flatMap((config) => {
           const provider = buildProvider(config, { egress: this.egress, ...(pause ? { pause } : {}) });

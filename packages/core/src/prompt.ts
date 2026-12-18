@@ -20,6 +20,8 @@ export interface PromptInput {
   progression?: string;
   memories: { content: string; origin: MemoryOrigin }[];
   knowledge?: { citation: string; text: string }[]; // retrieved passages, best first
+  /* What introduces the passages: KNOWLEDGE_HEADER (library) by default, WEB_HEADER for web material. */
+  knowledgeHeader?: string;
   history: { role: "user" | "assistant"; content: string }[];
   current: string;
 }
@@ -105,7 +107,8 @@ export function assemblePrompt(input: PromptInput): PromptResult {
 
   const knowledgeAllowance = Math.floor(remaining * 0.5);
   const passages: string[] = [];
-  const withKnowledge = (ps: string[]) => (ps.length ? [...memoryParts, KNOWLEDGE_HEADER + "\n\n" + ps.join("\n\n")] : memoryParts);
+  const header = input.knowledgeHeader ?? KNOWLEDGE_HEADER;
+  const withKnowledge = (ps: string[]) => (ps.length ? [...memoryParts, header + "\n\n" + ps.join("\n\n")] : memoryParts);
   for (const k of knowledge) {
     const candidate = [...passages, passage(passages.length + 1, k)];
     if (cost(join(withKnowledge(candidate))) - cost(join(memoryParts)) > knowledgeAllowance) break;

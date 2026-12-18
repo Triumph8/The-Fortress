@@ -8,7 +8,7 @@ import type { IdGenerator } from "./ids.ts";
 import type { KnowledgeService, SearchHit, SearchResponse } from "./knowledge.ts";
 import { contextMemories } from "./memory.ts";
 import { DEFAULT_PERSONALITY_ID, type PersonalityService } from "./personality.ts";
-import { selectProvider } from "./policy.ts";
+import { NETWORK_SETTINGS, selectProvider } from "./policy.ts";
 import { PROGRESSION_SETTING, type ProgressionService, systemBlock } from "./progression.ts";
 import { assemblePrompt, type PromptReport } from "./prompt.ts";
 import type { CancelSignal, ModelInfo, ModelProvider, ProviderStatus, ToolCallRequest, ToolChannel, ToolOutcome } from "./provider.ts";
@@ -21,6 +21,7 @@ import {
 } from "./tools.ts";
 import type { Clock, Message, Persona, ProviderConfig } from "./types.ts";
 import { isoFromMs } from "./types.ts";
+import { WEB_HEADER, WEB_REPORT_HEADER, webCitation, type WebFindings, type WebMode, type WebResearcher, webSourcesFooter } from "./web.ts";
 
 export const NEW_CONVERSATION_TITLE = "New conversation";
 
@@ -44,6 +45,7 @@ export type NoticeCode =
   | "unavailable"
   | "context-overflow"
   | "provider-error"
+  | "web"
   | "cancelled";
 
 export type ChatEvent =
@@ -51,6 +53,8 @@ export type ChatEvent =
   /* tools: the names offered to the model; null when the model cannot call tools. */
   | { type: "meta"; providerId: string; providerName: string; model: string; fallback: boolean; prompt: PromptReport; tools: string[] | null }
   | { type: "sources"; hits: SearchHit[]; semantic: SearchResponse["semantic"]; included: number }
+  /* Web material read for this message (web-spec): included = passages that fitted the prompt. */
+  | { type: "web"; findings: WebFindings; included: number }
   | { type: "delta"; text: string }
   | { type: "tool-start"; name: string; title: string }
   | { type: "tool"; message: Message }
@@ -72,11 +76,15 @@ export interface ConversationDeps {
   tools?: ToolSource[];
   /* When present, conversations in a System session get the System block (progression-spec). */
   progression?: ProgressionService;
+  /* When present, a message sent with `web` reads web material first (web-spec, D22). */
+  web?: WebResearcher;
 }
 
 export interface SendOptions {
   /* Asks the user about a tool call; without one, calls that need asking are not run. */
   approve?: Approver;
+  /* Read the web for this message only: answer from it, or write a report (web-spec §4). */
+  web?: WebMode;
 }
 
 const KNOWLEDGE_RESULTS = 6;
@@ -170,7 +178,26 @@ export class ConversationService {
       : { ...this.d.persona, agentInstructions: null };
 
     let retrieved: SearchResponse | null = null;
-    if (this.d.knowledge && cs.knowledge_mode !== "off" && !(collections && collections.length === 0)) {
+    let web: WebFindings | null = null;
+    if (opts.web) {
+      // Web material replaces the library for this message (web-spec §4).
+      if (!this.d.web) {
+        yield { type: "notice", code: "web", message: "Web search is not available in this version of the app. Your message was saved, but not sent." };
+        yield { type: "done", message: null };
+        return;
+      }
+      web = settings[NETWORK_SETTINGS.internet] === true ? await this.d.web.research(text, signal) : null;
+      if (!web || web.blocked) {
+        yield { type: "notice", code: "policy-blocked", message: "Web search needs Internet switched on in Settings → Network. Your message was saved; nothing was sent." };
+        yield { type: "done", message: null };
+        return;
+      }
+      if (signal.aborted) {
+        yield { type: "notice", code: "cancelled", message: "Stopped before the reply began. Your message was saved." };
+        yield { type: "done", message: null };
+        return;
+      }
+    } else if (this.d.knowledge && cs.knowledge_mode !== "off" && !(collections && collections.length === 0)) {
       retrieved = await this.d.knowledge.search(text, collections ? { collectionIds: collections } : {}, KNOWLEDGE_RESULTS);
       await this.d.knowledge.recordRetrieval(retrieved, { conversationId, messageId: userMessage.id });
     }
@@ -179,18 +206,31 @@ export class ConversationService {
     const progression = systemSession ? systemBlock(await this.d.progression!.view()) : undefined;
     const prompt = assemblePrompt({
       budget: modelInfo.contextWindow,
+      // A report needs room to be written.
+      ...(opts.web === "report" ? { replyReserve: Math.min(2048, Math.floor(modelInfo.contextWindow / 3)) } : {}),
       persona,
       userName: (settings.user_display_name as string) || undefined,
       agentInstructions: persona.agentInstructions ?? undefined,
       ...(progression ? { progression } : {}),
       memories: contextMemories(await store.listMemories(), { conversationId, agentId: cs.agent_id, project: cs.project }),
-      knowledge: retrieved?.hits.map((h) => ({ citation: h.citation, text: h.chunk.text })) ?? [],
+      knowledge: web
+        ? web.passages.map((p) => ({ citation: webCitation(p), text: p.text }))
+        : retrieved?.hits.map((h) => ({ citation: h.citation, text: h.chunk.text })) ?? [],
+      ...(web ? { knowledgeHeader: opts.web === "report" ? WEB_REPORT_HEADER : WEB_HEADER } : {}),
       history,
       current: text,
     });
-    const included = retrieved ? retrieved.hits.length - prompt.report.dropped.knowledge : 0;
+    const included = web ? web.passages.length - prompt.report.dropped.knowledge : retrieved ? retrieved.hits.length - prompt.report.dropped.knowledge : 0;
     if (retrieved) {
       yield { type: "sources", hits: retrieved.hits, semantic: retrieved.semantic, included };
+    }
+    const webUsed = web && prompt.ok ? web.passages.slice(0, included) : [];
+    if (web) {
+      yield { type: "web", findings: web, included };
+      if (prompt.ok && !webUsed.length) {
+        const why = web.problems.length ? ` (${web.problems.join(" ")})` : "";
+        yield { type: "notice", code: "web", message: `Nothing usable was found on the web for this message${why}. The reply below is the model's own, without web sources.` };
+      }
     }
     if (!prompt.ok) {
       yield { type: "notice", code: "context-overflow", message: `Your message is too long for ${model} (context of about ${modelInfo.contextWindow} tokens). It was saved, but not sent.` };
@@ -250,6 +290,12 @@ export class ConversationService {
         }
       }
       if (signal.aborted) status = "partial";
+      if (webUsed.length && reply.trim()) {
+        // The pages behind the numbers, kept with the reply (web-spec §5).
+        const footer = webSourcesFooter(webUsed);
+        reply += footer;
+        yield { type: "delta", text: footer };
+      }
       if (status === "partial") yield { type: "notice", code: "cancelled", message: "Stopped. The reply so far was kept." };
       yield { type: "done", message: await persist() };
     } finally {

@@ -1,0 +1,28 @@
+[
+  {
+    "name": "title, heading, site and address",
+    "input": {
+      "source": {
+        "title": "Psalm 23",
+        "url": "https://en.wikipedia.org/wiki/Psalm_23",
+        "site": "Wikipedia"
+      },
+      "heading": "Music",
+      "text": "Settings of the psalm in music."
+    },
+    "expected": "Psalm 23 › Music (Wikipedia, https://en.wikipedia.org/wiki/Psalm_23)"
+  },
+  {
+    "name": "no heading",
+    "input": {
+      "source": {
+        "title": "Psalm 23",
+        "url": "https://en.wikipedia.org/wiki/Psalm_23",
+        "site": "Wikipedia"
+      },
+      "heading": "",
+      "text": "Psalm 23 is a psalm of David."
+    },
+    "expected": "Psalm 23 (Wikipedia, https://en.wikipedia.org/wiki/Psalm_23)"
+  }
+]

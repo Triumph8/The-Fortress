@@ -34,6 +34,19 @@ describe("Command (acceptance 10, 11, 16)", () => {
     expect((await store.listMessages(c!.id))[1]).toMatchObject({ status: "complete", model_id: "fortress-mock" });
   });
 
+  it("Search the web is for one message, and with Internet off nothing is sent", async () => {
+    const { runtime, store } = await mountApp();
+    await addMockProvider(runtime);
+    const web = await screen.findByLabelText("Web for this message");
+    fireEvent.change(web, { target: { value: "answer" } });
+    send("What is Psalm 23?");
+    expect(await screen.findByText(/Web search needs Internet switched on in Settings → Network/)).toBeTruthy();
+    const [c] = await store.listConversations();
+    expect((await store.listMessages(c!.id)).map((m) => m.role)).toEqual(["user"]);
+    expect((await store.listAudit(50)).filter((a) => a.kind === "egress")).toEqual([]);
+    await waitFor(() => expect((web as HTMLSelectElement).value).toBe("off"));
+  });
+
   it("Stop keeps the partial reply and marks it", async () => {
     const { runtime, store, gate } = await mountApp();
     await addMockProvider(runtime);

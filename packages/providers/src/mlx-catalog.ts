@@ -17,8 +17,11 @@ export interface MlxCatalogModel {
   repo: string; // on huggingface.co
   revision: string; // commit
   license: string;
-  family: "qwen3" | "llama";
+  family: "qwen3" | "llama"; // "qwen3" also covers Qwen3.5: the same chat-template switch and <think> tags
   contextWindow: number; // what the Fortress uses, not the model's maximum
+  /* Roughly what running it takes (weights plus working memory at contextWindow), when it is large
+     enough to matter: the app warns if iOS reports less memory free for it. */
+  runMemoryBytes?: number;
   note: string;
   files: MlxCatalogFile[];
 }
@@ -115,6 +118,49 @@ export const MLX_CATALOG: readonly MlxCatalogModel[] = [
         path: "tokenizer_config.json",
         bytes: 9706,
         gitSha1: "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      }
+    ]
+  },
+  {
+    id: "qwen3.5-4b-4bit",
+    title: "Qwen3.5 4B (4-bit)",
+    repo: "mlx-community/Qwen3.5-4B-4bit",
+    license: "Apache-2.0",
+    contextWindow: 8192,
+    runMemoryBytes: 2_700_000_000,
+    family: "qwen3",
+    note: "The strongest here: better reasoning and use of sources, but slower. The download includes an image encoder the Fortress does not load (about 0.6 GB); running it needs about 2.7 GB of memory.",
+    revision: "0e7ffd5c629ef7719d4cbc04069232580bfa9d9c",
+    files: [
+      {
+        path: "chat_template.jinja",
+        bytes: 7756,
+        gitSha1: "a585dec894e63da457d9440ec6aa7caa16d20860"
+      },
+      {
+        path: "config.json",
+        bytes: 3366,
+        gitSha1: "cb3e1a878a5c4a0505e0c9967da45820b2ca6bd3"
+      },
+      {
+        path: "model.safetensors",
+        bytes: 3034300695,
+        sha256: "5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db"
+      },
+      {
+        path: "model.safetensors.index.json",
+        bytes: 101944,
+        gitSha1: "40196ba58595ef9b3fad25a8a6daf3288b953c19"
+      },
+      {
+        path: "tokenizer.json",
+        bytes: 19989343,
+        sha256: "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+      },
+      {
+        path: "tokenizer_config.json",
+        bytes: 1139,
+        gitSha1: "a068e2468cff426a9b105006e74e044030a6faf4"
       }
     ]
   },

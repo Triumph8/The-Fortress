@@ -132,3 +132,42 @@ results prove too weak.
 (Apple contextual)*, with *Download Apple's English embedding…* (asks first, refused while Internet
 is off, request and outcome in the audit log), then *Build semantic index*.
 **Status:** decided (a); built, device test pending.
+
+## D21. A larger on-device model: Qwen3.5 4B (decided by the owner 2026-12-18)
+**Context:** the owner asked for a better model than the Qwen3 ones. The MLX engine already pinned
+(mlx-swift-lm 3.32.3) loads Qwen3.5 and Gemma 4. The catalog had kept to models under 1 GB, because a
+free Apple ID cannot sign the increased-memory entitlement and iOS's limit for the app on an
+iPhone 15 Pro is not published.
+**Options offered:** Qwen3.5 4B (about 3.1 GB download, Apache-2.0), Qwen3.5 2B (1.75 GB), Gemma 4 E2B
+(3.6 GB, Gemma terms).
+**Decision (owner, 2026-12-18):** Qwen3.5 4B only. Added to the catalog pinned to one commit with
+sizes and hashes like the others (`mlx-community/Qwen3.5-4B-4bit`; the download includes an image
+encoder of about 0.6 GB that the text loader leaves out). Running it takes about 2.7 GB of memory
+(`runMemoryBytes`): *On-device models* warns when iOS reports less free for the app, since if it
+does not fit, iOS closes the app while the model loads. The existing models stay.
+**Status:** built; device test T16 pending.
+
+## D22. Web research for one message (decided by the owner 2026-12-18)
+**Context:** the owner asked for answers from the internet, and reports, using the phone's own
+connection rather than an AI service. Any search needs a search service that receives the query.
+**Options offered:** (a) Wikipedia plus any page linked in the message: no account, no key;
+(b) also Brave Search with the owner's own key (paid per search, with monthly free credit);
+(c) also DuckDuckGo's plain results page (unofficial, may break).
+**Decision (owner, 2026-12-18):** (a). Specified in `contracts/web-spec.md`: chosen per message in
+Command (*Search the web* or *Web report*), only with the Internet switch on, every request through
+the gateway and in the audit log; the chosen model reads the passages and cites them, and the reply
+keeps a list of its sources. It fits D6 (Internet is off by default) and the owner's rule on cloud
+capabilities: nothing is fetched unless the person turns it on for that message, and no inference
+leaves the device.
+**Status:** built; device test T17 pending.
+
+## D23. Images (proposed 2026-12-18, waiting for the owner)
+**Context:** the owner asked for image generation. Apple's Image Playground now runs on Apple's
+servers (Private Cloud Compute), not on the phone. The owner then asked about *Open Generative AI*
+(github.com/Anil-matcha/Open-Generative-AI): it is a desktop and browser studio whose models run on
+a paid cloud service (MuAPI, with an API key), and whose local mode (stable-diffusion.cpp) is for
+desktop computers only, so it cannot run inside the iPhone app.
+**Options to decide:** an on-device Stable Diffusion model run with Apple's Core ML (an optional
+download of about 1.5 GB, offline, simpler pictures, around half a minute each); Image Playground
+(on Apple's servers, behind the Internet switch); or not now.
+**Status:** waiting for the owner.

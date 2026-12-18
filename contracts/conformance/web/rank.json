@@ -1,0 +1,166 @@
+[
+  {
+    "name": "best first across pages",
+    "input": {
+      "question": "Who wrote Psalm 23 about a shepherd?",
+      "limit": 6,
+      "perSource": 3,
+      "candidates": [
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "Psalm 23 is a psalm of David."
+        },
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "Music",
+          "text": "Settings of the psalm in music."
+        },
+        {
+          "source": {
+            "title": "Shepherd",
+            "url": "https://en.wikipedia.org/wiki/Shepherd",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "The shepherd guards the sheep."
+        }
+      ]
+    },
+    "expected": [
+      0,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "at most one per page",
+    "input": {
+      "question": "Who wrote Psalm 23 about a shepherd?",
+      "limit": 6,
+      "perSource": 1,
+      "candidates": [
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "Psalm 23 is a psalm of David."
+        },
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "Music",
+          "text": "Settings of the psalm in music."
+        },
+        {
+          "source": {
+            "title": "Shepherd",
+            "url": "https://en.wikipedia.org/wiki/Shepherd",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "The shepherd guards the sheep."
+        }
+      ]
+    },
+    "expected": [
+      0,
+      2
+    ]
+  },
+  {
+    "name": "limit",
+    "input": {
+      "question": "Who wrote Psalm 23 about a shepherd?",
+      "limit": 1,
+      "perSource": 3,
+      "candidates": [
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "Psalm 23 is a psalm of David."
+        },
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "Music",
+          "text": "Settings of the psalm in music."
+        },
+        {
+          "source": {
+            "title": "Shepherd",
+            "url": "https://en.wikipedia.org/wiki/Shepherd",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "The shepherd guards the sheep."
+        }
+      ]
+    },
+    "expected": [
+      0
+    ]
+  },
+  {
+    "name": "nothing matches: each page's first passage",
+    "input": {
+      "question": "Tell me about gardening",
+      "limit": 6,
+      "perSource": 3,
+      "candidates": [
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "Psalm 23 is a psalm of David."
+        },
+        {
+          "source": {
+            "title": "Psalm 23",
+            "url": "https://en.wikipedia.org/wiki/Psalm_23",
+            "site": "Wikipedia"
+          },
+          "heading": "Music",
+          "text": "Settings of the psalm in music."
+        },
+        {
+          "source": {
+            "title": "Shepherd",
+            "url": "https://en.wikipedia.org/wiki/Shepherd",
+            "site": "Wikipedia"
+          },
+          "heading": "",
+          "text": "The shepherd guards the sheep."
+        }
+      ]
+    },
+    "expected": [
+      0,
+      2
+    ]
+  }
+]

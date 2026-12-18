@@ -92,7 +92,7 @@ describe("MLX provider", () => {
   });
 
   it("the catalog pins each model to a commit and lists sized, hashed files", () => {
-    expect(MLX_CATALOG.map((m) => m.id)).toEqual(["qwen3-0.6b-4bit", "qwen3-1.7b-4bit", "llama-3.2-1b-instruct-4bit"]);
+    expect(MLX_CATALOG.map((m) => m.id)).toEqual(["qwen3-0.6b-4bit", "qwen3-1.7b-4bit", "qwen3.5-4b-4bit", "llama-3.2-1b-instruct-4bit"]);
     for (const m of MLX_CATALOG) {
       expect(m.revision).toMatch(/^[0-9a-f]{40}$/);
       for (const need of ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json"]) expect(m.files.map((f) => f.path)).toContain(need);
@@ -101,7 +101,9 @@ describe("MLX provider", () => {
         expect(f.sha256 ?? f.gitSha1).toMatch(f.sha256 ? /^[0-9a-f]{64}$/ : /^[0-9a-f]{40}$/);
         expect(mlxFileUrl(m, f)).toBe(`https://huggingface.co/${m.repo}/resolve/${m.revision}/${f.path}`);
       }
-      expect(mlxDownloadBytes(m)).toBeLessThan(1_000_000_000); // all fit the memory a free-Apple-ID app gets
+      // Small models fit the memory a free-Apple-ID app gets; a larger one says what it needs, so the app can warn.
+      if (mlxDownloadBytes(m) >= 1_000_000_000) expect(m.runMemoryBytes).toBeGreaterThan(1_000_000_000);
+      else expect(m.runMemoryBytes).toBeUndefined();
     }
   });
 });

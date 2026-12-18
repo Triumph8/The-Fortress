@@ -60,9 +60,16 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
   scopes. Each memory is used only where it applies, and you can add, edit, archive or
   forget any of them. Importing documents never creates memories.
 
-* **On-device models with MLX** (M6, iPhone): small open models (Qwen3, Llama 3.2) that run on
+* **On-device models with MLX** (M6, iPhone): open models (Qwen3, Qwen3.5 4B, Llama 3.2) that run on
   the phone with no network. You download one in *Settings → On-device models*, only when you
-  ask, with Internet on; every file is checked before use.
+  ask, with Internet on; every file is checked before use. A model that needs more memory than iOS
+  reports free for the app says so first (D21).
+
+* **Web research** ([spec](contracts/web-spec.md), D22): in Command, choose *Search the web* or
+  *Web report* for one message. The app searches Wikipedia, or reads the https:// pages your message
+  links to, over your own connection (Internet must be on; every request is in the audit log). Your
+  chosen model writes the answer from those pages with numbered citations, and the reply keeps the
+  list of sources. No AI service is involved.
 
 * **Dashboard** (M6): models and whether they are available, the network switches, storage, the
   library's indexes, the last export, and what needs your attention, on one screen.
@@ -152,8 +159,8 @@ npm test
 ## Develop
 
 ```
-npm run check          # architecture lint, typecheck, 575 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 94 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check          # architecture lint, typecheck, 608 tests, build
+npm run check:mobile   # the iPhone app: typecheck, 96 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

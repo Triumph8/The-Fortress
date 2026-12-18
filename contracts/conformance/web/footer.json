@@ -1,0 +1,40 @@
+[
+  {
+    "name": "each page once, with its passage numbers",
+    "input": [
+      {
+        "source": {
+          "title": "Psalm 23",
+          "url": "https://en.wikipedia.org/wiki/Psalm_23",
+          "site": "Wikipedia"
+        },
+        "heading": "",
+        "text": "Psalm 23 is a psalm of David."
+      },
+      {
+        "source": {
+          "title": "Shepherd",
+          "url": "https://en.wikipedia.org/wiki/Shepherd",
+          "site": "Wikipedia"
+        },
+        "heading": "",
+        "text": "The shepherd guards the sheep."
+      },
+      {
+        "source": {
+          "title": "Psalm 23",
+          "url": "https://en.wikipedia.org/wiki/Psalm_23",
+          "site": "Wikipedia"
+        },
+        "heading": "Music",
+        "text": "Settings of the psalm in music."
+      }
+    ],
+    "expected": "\n\n---\nSources (web):\n- [1, 3] Psalm 23 (Wikipedia): https://en.wikipedia.org/wiki/Psalm_23\n- [2] Shepherd (Wikipedia): https://en.wikipedia.org/wiki/Shepherd"
+  },
+  {
+    "name": "no passages: nothing added",
+    "input": [],
+    "expected": ""
+  }
+]

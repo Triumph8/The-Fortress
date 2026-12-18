@@ -1,6 +1,6 @@
 import {
   type ApprovalRequest, type ChatEvent, type Collection, type Conversation, type ConversationSettings, DEFAULT_CONVERSATION_SETTINGS, type Message, type Personality, PROGRESSION_SETTING,
-  type RetrievalEvent,
+  type RetrievalEvent, type WebMode,
 } from "@fortress/core";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { errorText, formatWhen, useApp } from "../context.ts";
@@ -35,6 +35,7 @@ export function CommandView() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [sources, setSources] = useState<Map<string, SourceList>>(new Map()); // by user message id
   const [liveSources, setLiveSources] = useState<SourceList | null>(null);
+  const [webMode, setWebMode] = useState<WebMode | "off">("off"); // for the next message only (web-spec)
   const [chipsOpen, setChipsOpen] = useState(false);
   const [progressOn, setProgressOn] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -122,7 +123,9 @@ export function CommandView() {
       const controller = new AbortController();
       abortRef.current = controller;
       setDraft("");
-      setStreaming({ text: "", meta: null, using: null });
+      const web = webMode === "off" ? undefined : webMode;
+      setWebMode("off");
+      setStreaming({ text: "", meta: null, using: web ? "the web" : null });
       // A call waits here until the person answers; Stop counts as "don't allow".
       const approve = (request: ApprovalRequest) =>
         new Promise<boolean>((resolve) => {
@@ -135,7 +138,7 @@ export function CommandView() {
           controller.signal.addEventListener("abort", stop, { once: true });
           setApproval({ request, answer });
         });
-      for await (const ev of svc.send(id, text, controller.signal, { approve })) {
+      for await (const ev of svc.send(id, text, controller.signal, { approve, ...(web ? { web } : {}) })) {
         if (ev.type === "user") {
           setMessages((m) => [...m, ev.message]);
           void loadThreads();
@@ -348,6 +351,12 @@ export function CommandView() {
         <form className="composer" onSubmit={send}>
           <textarea aria-label="Message" placeholder="Message the Fortress…  (Enter to send, Shift+Enter for a new line)" value={draft}
             onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} rows={2} />
+          <select aria-label="Web for this message" value={webMode} disabled={!!streaming} onChange={(e) => setWebMode(e.target.value as WebMode | "off")}
+            title="Search Wikipedia, or read the https:// links in the message, over the internet (Internet must be on in Settings → Network). For this message only.">
+            <option value="off">No web</option>
+            <option value="answer">Search the web</option>
+            <option value="report">Web report</option>
+          </select>
           {streaming
             ? <button className="btn" type="button" onClick={() => abortRef.current?.abort()}>Stop</button>
             : <button className="btn primary" type="submit" disabled={!draft.trim()}>Send</button>}

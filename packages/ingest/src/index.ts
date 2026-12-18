@@ -8,6 +8,7 @@ import { decodeText } from "./text.ts";
 
 export { htmlToBlocks, type OcrPage, type OcrReader, pdfDate, type PdfReader, type PdfText } from "./formats.ts";
 export { decodeText, decodeUtf8 } from "./text.ts";
+export { createWebResearcher, MAX_PAGE_BYTES, pageBlocks, wikipediaApi, wikipediaBlocks, type WebResearcherOptions } from "./web.ts";
 
 export const SUPPORTED_DESCRIPTION = "PDF, Word (.docx), EPUB, HTML, Markdown and plain text; images are kept for text recognition later";
 

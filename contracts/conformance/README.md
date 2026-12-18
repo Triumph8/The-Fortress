@@ -11,6 +11,7 @@ and the vectors first, then both implementations.
 | `memory-rules/` | `memory-spec.md` | same |
 | `prompt-assembly/` | `prompt-spec.md` | same |
 | `export-import/` | `bundle-spec.md` | same |
+| `web/` | `web-spec.md` §2–§5 | same |
 
 ## File format
 

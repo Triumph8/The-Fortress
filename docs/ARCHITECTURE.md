@@ -74,7 +74,7 @@ fortress/
 │  ├─ storage-web/                # SQL driver: sqlite-wasm + OPFS in a Web Worker
 │  ├─ storage-native/             # SQL driver: expo-sqlite, for the iPhone app (M2b)
 │  ├─ providers/                  # provider implementations, shared by browser and iPhone (M2a rename)
-│  ├─ ingest/                     # text extraction for the library, shared
+│  ├─ ingest/                     # text extraction for the library, and reading web pages (web-spec), shared
 │  ├─ egress/                     # the network gateway: policy, audit, streaming; names no network API
 │  ├─ egress-web/                 # wires the browser's fetch into egress: the ONLY network code
 │  └─ egress-native/             # wires Expo's fetch into egress: the iPhone's only network code (M2c)

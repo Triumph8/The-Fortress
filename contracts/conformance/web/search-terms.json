@@ -1,0 +1,7 @@
+[
+  { "name": "question and asking words dropped", "input": "What does Wikipedia say about the Battle of Hastings?", "expected": "battle hastings" },
+  { "name": "initials and possessives kept", "input": "Tell me about C.S. Lewis's childhood", "expected": "c s lewis's childhood" },
+  { "name": "only a link and asking words: nothing to search", "input": "Summarize https://x.org/a please", "expected": null },
+  { "name": "repeats once, ten at most", "input": "one two three four five six seven eight nine ten eleven two", "expected": "one two three four five six seven eight nine ten" },
+  { "name": "letters with accents", "input": "Où est née Édith Piaf ?", "expected": "où est née édith piaf" }
+]

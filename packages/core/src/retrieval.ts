@@ -6,6 +6,8 @@ const STOP_WORDS = new Set(
     "with would you your about").split(" "),
 );
 
+export const isStopWord = (word: string) => STOP_WORDS.has(word);
+
 const WORD = /[\p{L}\p{N}]+/gu;
 const words = (text: string) => text.toLowerCase().match(WORD) ?? [];
 

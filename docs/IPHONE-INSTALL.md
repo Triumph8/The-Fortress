@@ -161,6 +161,38 @@ need Apple Intelligence.
 
 If the app closes while answering, iOS stopped it for using too much memory: tell me which model.
 
+**Qwen3.5 4B** (acceptance test T16) is the strongest model here, and the largest: about 3.1 GB to
+download, and about 2.7 GB of memory to run. iOS does not say in advance how much memory it lets the
+app use, so:
+
+1. Close other apps, open the Fortress, and look at **Settings → This build → MLX models**: it shows
+   how many MB of memory are free for the app. If that is less than about 2,700 MB, *On-device
+   models* shows a "May not fit" warning under Qwen3.5 4B.
+2. Download it on Wi-Fi as above (it takes a while), tap **Use for chats**, and make it the default
+   provider. Reopen the app first, so no other model is loaded.
+3. Send a message. If the app closes while the model loads, it does not fit: nothing is lost; switch
+   back to Qwen3 1.7B, and tell me the MB number from step 1.
+
+## Web research (D22)
+
+Acceptance test T17 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md). Works with any model you have
+set up; the bigger the model, the better it uses what it reads.
+
+1. Turn on **Settings → Network → Internet**.
+2. In **Command**, above the message box, tap **Search the web**, then ask something, for example
+   "When was the Battle of Hastings and who won?". The reply cites numbers like [1], and ends with
+   *Sources (web)* listing the Wikipedia pages it read. The choice goes back to **No web** after each
+   message.
+3. Paste a link instead, for example "Summarize https://en.wikipedia.org/wiki/Fortress_of_Solitude":
+   the app reads that page instead of searching (up to three links, https:// only).
+4. Tap **Web report** and ask for a report on a topic: the reply is a titled report with sections
+   and sources.
+5. **Settings → Audit log** lists each request (`web:search`, `web:read`) with its address.
+6. Turn **Internet** off and try again: the app says web search needs Internet, and sends nothing.
+
+It searches Wikipedia only (not the whole web), and cannot read pages that need a sign-in or
+JavaScript.
+
 ## Progress and System sessions (M6)
 
 Acceptance test T15 in [MIGRATION-RN-EXPO.md](MIGRATION-RN-EXPO.md).
@@ -205,6 +237,7 @@ LM Studio is optional; the app works without it.
 | Apple on-device model says "not available" | Check **Settings → Apple Intelligence & Siri**: it must be on and finished downloading. The app needs iOS 26 or later for it. |
 | A photo or scan imports as "Needs OCR" | This build's **Documents** row says whether text recognition is in the app. If it is and the import still fails, the document's notes give the reason. |
 | Semantic search offers no "On this iPhone" choice | **This build → Sentence embeddings** lists what iOS has, built in and Apple contextual. If neither, use LM Studio on your network instead. |
+| *Search the web* says "Nothing usable was found" | Wikipedia had no article for the words in the message. Name the subject more plainly ("Battle of Hastings" rather than "that 1066 fight"), or paste a link to the page you mean. |
 | A question about a verse gets the wrong passage | Write the reference as book chapter:verse ("John 3:16", "1 Corinthians 13:4"): passages containing exactly that reference come first. Abbreviations ("1 Cor") are not recognised. |
 | The Apple contextual download fails | Internet must be on in Settings → Network, and the iPhone online; the audit log shows the outcome. Try again later: iOS fetches it from Apple. |
 | The app shows "The database could not be opened" | Note the message, and send it in an issue or a chat. Don't delete the app: its data is still on the phone. |

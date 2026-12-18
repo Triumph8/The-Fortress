@@ -90,6 +90,7 @@ export function OnDeviceModels() {
       {states?.map(({ model: m, state, bytesOnDisk }) => {
         const job = jobs[m.id];
         const size = mlxDownloadBytes(m);
+        const tight = m.runMemoryBytes && status?.memoryBytes && status.memoryBytes < m.runMemoryBytes;
         return (
           <View key={m.id} style={s.model} accessibilityLabel={m.title}>
             <Text style={s.strong}>{m.title}</Text>
@@ -99,6 +100,11 @@ export function OnDeviceModels() {
               {job ? <Tag tone="cyan">Downloading</Tag> : state === "ready" ? <Tag tone="ok">On this iPhone</Tag> : state === "partial" ? <Tag tone="amber">Partly downloaded</Tag> : null}
             </View>
             <Muted small>{m.note}</Muted>
+            {tight ? (
+              <Notice tone="amber">
+                {`May not fit: it needs about ${megabytes(m.runMemoryBytes!)} of memory, and iOS reports ${megabytes(status!.memoryBytes!)} free for the app right now. If it does not fit, iOS closes the app while the model loads; nothing is lost. Closing other apps, or reopening this one so no other model is loaded, frees memory.`}
+              </Notice>
+            ) : null}
             {job && (
               <Text style={s.progress} accessibilityLabel={`${m.title} download progress`}>
                 {megabytes(job.done)} of {megabytes(job.total || size)}

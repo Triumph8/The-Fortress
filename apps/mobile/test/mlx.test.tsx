@@ -212,6 +212,16 @@ describe("Settings → On-device models", () => {
     expect(within(card).getByText("Switch on Internet in Network above to download.")).toBeTruthy();
   });
 
+  it("a model that needs more memory than iOS reports free says so before downloading", async () => {
+    const { bridge } = scriptedBridge(); // reports 3 GB free
+    const big: MlxCatalogModel = { ...TINY, id: "big", title: "Big test model", runMemoryBytes: 4 * 1024 ** 3 };
+    const roomy: MlxCatalogModel = { ...TINY, id: "roomy", title: "Roomy test model", runMemoryBytes: 2 * 1024 ** 3 };
+    await mount(<SettingsScreen />, { settings: INTERNET, mlx: { bridge, fs: memoryFs(), catalog: [big, roomy] } });
+    const card = await screen.findByLabelText("Big test model", {}, { timeout: 5000 });
+    expect(within(card).getByText(/May not fit: it needs about 4,096 MB of memory, and iOS reports 3,072 MB free/)).toBeTruthy();
+    expect(within(screen.getByLabelText("Roomy test model")).queryByText(/May not fit/)).toBeNull();
+  });
+
   it("builds without MLX show no section", async () => {
     await mount(<SettingsScreen />);
     await screen.findByText("AI providers", {}, { timeout: 5000 });

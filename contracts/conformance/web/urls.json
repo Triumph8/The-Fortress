@@ -1,0 +1,7 @@
+[
+  { "name": "two links, sentence punctuation dropped", "input": "Read https://example.com/a and https://example.com/b.", "expected": ["https://example.com/a", "https://example.com/b"] },
+  { "name": "a bracket that belongs to the address stays, the one around it goes", "input": "(see https://en.wikipedia.org/wiki/Psalm_(music)), ok?", "expected": ["https://en.wikipedia.org/wiki/Psalm_(music)"] },
+  { "name": "duplicates once, three at most", "input": "https://a.org/1 https://b.org/2 https://a.org/1 https://c.org/3 https://d.org/4", "expected": ["https://a.org/1", "https://b.org/2", "https://c.org/3"] },
+  { "name": "plain http is listed (and reported as not read later)", "input": "What is on http://old.example.org/page?", "expected": ["http://old.example.org/page"] },
+  { "name": "no links", "input": "no links here", "expected": [] }
+]

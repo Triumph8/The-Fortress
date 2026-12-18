@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assemblePrompt, BUNDLE_TABLES, buildBundle, chunkBlocks, citationLabel, composePersona, ftsQuery, passageReferences, referenceQuery, containsReference, reciprocalRankFusion, checkPolicy, classifyEndpoint, contextMemories, MemoryError, type Memory,
-  type MemoryRepository, MemoryService, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk, type Cadence, isoWeek, levelFor, levelXp, periodKey, type ProgressEntry, questXp, skillXp, streak,
+  type MemoryRepository, MemoryService, rankWebPassages, searchTerms, webCitation, webSourcesFooter, webUrls, parseBundle, selectProvider, sequentialIds, decideToolCall, mcpRisk, type Cadence, isoWeek, levelFor, levelXp, periodKey, type ProgressEntry, questXp, skillXp, streak,
 } from "../src/index.ts";
 
 const ROOT = join(import.meta.dirname, "../../../contracts/conformance");
@@ -138,6 +138,22 @@ describe("knowledge", () => {
   });
   it.each(cases("knowledge", "reference-match.json").map((c) => [c.name, c] as const))("reference-match: %s", (_n, c) => {
     expect(passageReferences(c.input.query).some((r) => containsReference(r, c.input.text))).toBe(c.expected);
+  });
+  it.each(cases("web", "urls.json").map((c) => [c.name, c] as const))("web urls: %s", (_n, c) => {
+    expect(webUrls(c.input)).toEqual(c.expected);
+  });
+  it.each(cases("web", "search-terms.json").map((c) => [c.name, c] as const))("web search-terms: %s", (_n, c) => {
+    expect(searchTerms(c.input)).toBe(c.expected);
+  });
+  it.each(cases("web", "rank.json").map((c) => [c.name, c] as const))("web rank: %s", (_n, c) => {
+    const got = rankWebPassages(c.input.question, c.input.candidates, c.input.limit, c.input.perSource);
+    expect(got.map((p) => c.input.candidates.indexOf(p))).toEqual(c.expected);
+  });
+  it.each(cases("web", "citation.json").map((c) => [c.name, c] as const))("web citation: %s", (_n, c) => {
+    expect(webCitation(c.input)).toBe(c.expected);
+  });
+  it.each(cases("web", "footer.json").map((c) => [c.name, c] as const))("web footer: %s", (_n, c) => {
+    expect(webSourcesFooter(c.input)).toBe(c.expected);
   });
   it.each(cases("knowledge", "rrf.json").map((c) => [c.name, c] as const))("rrf: %s", (_n, c) => {
     const r = reciprocalRankFusion(c.input);
