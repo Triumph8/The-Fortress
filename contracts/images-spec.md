@@ -15,9 +15,11 @@ that MLX uses).
   `dca5f2fda9c5143c71aded72bbb4ce39f3c2cc9c`, folder `split_einsum_v2/compiled` (compiled for the
   Neural Engine). Licence: CreativeML Open RAIL++-M, which forbids some uses; the app shows the
   licence's name beside the model.
-* Only what text-to-image needs is downloaded: `TextEncoder.mlmodelc`, `Unet.mlmodelc`,
-  `VAEDecoder.mlmodelc`, `merges.txt`, `vocab.json`: 17 files, 1,072,887,285 bytes. Not the image
-  encoder (picture-to-picture is not offered).
+* Text-to-image needs `TextEncoder.mlmodelc`, `Unet.mlmodelc`, `VAEDecoder.mlmodelc`,
+  `merges.txt` and `vocab.json`: 17 files, 1,072,887,285 bytes. The model is ready with these.
+* The **photo part** (`VAEEncoder.mlmodelc`, 5 files, 68,481,311 bytes, same commit) is an extra:
+  needed only to start from a photo. A new download fetches it with the rest; a model downloaded
+  before it existed stays ready, and *Settings* offers **Download photo part…** for it alone.
 * It is downloaded and checked exactly like an MLX model (`ModelFiles`): only when the person taps
   Download and confirms the size, only with the Internet switch on, through the network gateway
   (audit purpose `image:download`), each file checked against the size and hash the app ships
@@ -42,13 +44,24 @@ that MLX uses).
   (path, width, height), `cancelled` or `error` (code, message). The first load on a phone can take
   minutes while iOS prepares the model for the Neural Engine; the screen says so.
 * **Stop** cancels between steps; nothing is kept. An error keeps nothing either.
+* **Starting from a photo** (needs the photo part): *Start from a photo…* opens Apple's photo
+  picker (expo-image-picker), which needs no Photos permission: the app gets only the photo picked,
+  cropped to a square the person chooses, as a copy in its cache. (If the photo is only in iCloud,
+  iOS's Photos fetches it, as it does for any app.) The engine crops the middle square, scales it
+  to 512 × 512 keeping the photo's rotation, and changes it by a *strength*: Light 0.45, Medium
+  0.6 (default), Strong 0.75 (the engine accepts 0.1–0.95). The model does not follow edit
+  instructions ("add a cape"): the description says what the finished picture shows, and the photo
+  guides its layout and colours. The more it changes, the less faces resemble the person; the
+  screen says so. The copy is deleted when another photo is picked, when it is removed, and when
+  the screen closes; the photo itself is not kept with the picture. Refused without the photo part
+  ("… Download it in Settings → On-device models."), or if the photo cannot be read.
 * **No network**: making a picture never goes through the network gateway, whatever the switches.
 
 ## 3. Pictures
 
 * Kept in `Documents/images/`: `<id>.png`, and `images.json`, the list, newest first, of
   `{ id, file, prompt, negative_prompt, seed, steps, guidance, model, revision, width, height,
-  created_at }`. These are the person's data: **included** in iPhone backups (unlike model files).
+  created_at }`, plus `from_photo: true` and `strength` for a picture started from a photo. These are the person's data: **included** in iPhone backups (unlike model files).
 * Each picture can be shared through the share sheet (Save Image, Files, AirDrop, …) as a PNG named
   from its description, and deleted, after a confirmation. Audit: `image-created` (with id, model,
   steps and seed: never the description), `image-deleted`.
@@ -60,8 +73,9 @@ that MLX uses).
 
 * *Settings → On-device models → Image model*: the model, its size, licence and note; Download…
   (with the size and source to confirm), Stop, Delete….
-* *Images* tab: listed only once the model is downloaded and checked. Description, *Leave out*,
-  Quality, **Make picture** / **Stop**, the progress, and the pictures with their settings, Share…
-  and Delete….
+* *Images* tab: listed only once the model is downloaded and checked. *Start from a photo…* (or
+  where to get the photo part), then the photo with *Another photo…* / *Remove photo* and *How much
+  to change*; description, *Leave out*, Quality, **Make picture** / **Stop**, the progress, and the
+  pictures with their settings, Share… and Delete….
 * *Settings → This build*: an *Image generation* row (available, with the memory iOS reports free;
   "not available in the Simulator"; or "not in this build").

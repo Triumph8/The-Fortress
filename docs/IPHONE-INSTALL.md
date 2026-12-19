@@ -210,6 +210,14 @@ phone; use Wi-Fi.
 5. **Share…** a picture: the share sheet offers *Save Image* (to Photos) and Files. **Delete…** asks
    first, then removes it.
 6. **Settings → This build** shows *Image generation: available*.
+7. **Start from a photo** (T19). If you downloaded the model before this was added, **Settings →
+   On-device models** shows *Photo part (65 MB): not downloaded yet*: tap **Download photo part…**.
+   In **Images**, tap **Start from a photo…**, pick a photo and choose the square. Describe the
+   *finished* picture, for example "a man in a red cape, comic-book cover art, bold ink lines, vivid
+   colours", pick **Medium** under *How much to change*, and tap **Make picture**. Try **Light** and
+   **Strong** too: Light keeps the photo close, Strong follows the description more and the face
+   drifts. The picture's line says "from a photo, medium change". **Remove photo** goes back to
+   describing from scratch. The app never asks for camera access.
 
 If the app closes while the model loads, the phone did not have enough memory free: close other
 apps and try again; *Quick* uses the same memory but finishes sooner.

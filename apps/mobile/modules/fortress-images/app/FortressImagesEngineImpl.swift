@@ -4,9 +4,11 @@
 // package (added by plugins/with-mlx.js, pinned exactly).
 //
 // It reads a model folder the app downloaded and checked (Core ML: TextEncoder, Unet, VAEDecoder,
-// merges.txt, vocab.json), runs on the CPU and Neural Engine with reduced memory (each part is
-// loaded only while it runs), and writes one PNG where the app asks. No network. In the iOS
-// Simulator it reports "simulator" and runs nothing.
+// merges.txt, vocab.json, and VAEEncoder for starting from a photo), runs on the CPU and Neural
+// Engine with reduced memory (each part is loaded only while it runs), and writes one PNG where the
+// app asks. Given a starting photo, it crops it to the middle square, scales it to the model's size
+// (keeping the photo's rotation), and changes it as much as `strength` says (images-spec §2). No
+// network. In the iOS Simulator it reports "simulator" and runs nothing.
 import CoreML
 import Foundation
 import UIKit
@@ -22,6 +24,8 @@ struct FortressImageRequest: Decodable {
   let seed: UInt32
   let guidance: Double
   let output: String
+  let startImage: String?
+  let strength: Double?
 }
 
 final class FortressImagesTaskRun: NSObject, FortressImagesRun {
@@ -53,6 +57,23 @@ final class FortressImagesEngineImpl: NSObject, FortressImagesEngine {
 
   static func fail(_ onEvent: ([String: Any]) -> Void, _ code: String, _ message: String) {
     onEvent(["type": "error", "code": code, "message": message])
+  }
+
+  /* The photo, cropped to its middle square and scaled to side × side, upright, 8-bit sRGB. */
+  static func startingImage(_ path: String, side: Int) -> CGImage? {
+    guard let source = UIImage(contentsOfFile: path), source.size.width > 0, source.size.height > 0 else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    format.preferredRange = .standard
+    let edge = CGFloat(side)
+    let scale = max(edge / source.size.width, edge / source.size.height)
+    let w = source.size.width * scale
+    let h = source.size.height * scale
+    let image = UIGraphicsImageRenderer(size: CGSize(width: edge, height: edge), format: format).image { _ in
+      source.draw(in: CGRect(x: (edge - w) / 2, y: (edge - h) / 2, width: w, height: h))
+    }
+    return image.cgImage
   }
 
   static func run(_ json: String, onEvent: @escaping ([String: Any]) -> Void) {
@@ -87,6 +108,16 @@ final class FortressImagesEngineImpl: NSObject, FortressImagesEngine {
       settings.guidanceScale = Float(request.guidance)
       settings.schedulerType = .dpmSolverMultistepScheduler
       settings.disableSafety = true
+      if let path = request.startImage {
+        guard FileManager.default.fileExists(atPath: request.directory + "/VAEEncoder.mlmodelc") else {
+          return fail(onEvent, "no-encoder", "Starting from a photo needs the photo part of the image model. Download it in Settings → On-device models.")
+        }
+        guard let start = startingImage(path, side: 512) else {
+          return fail(onEvent, "bad-photo", "That photo could not be read.")
+        }
+        settings.startingImage = start
+        settings.strength = Float(min(max(request.strength ?? 0.6, 0.1), 0.95))
+      }
       onEvent(["type": "stage", "stage": "generating"])
       let images = try pipeline.generateImages(configuration: settings) { progress in
         onEvent(["type": "progress", "step": progress.step + 1, "of": progress.stepCount])

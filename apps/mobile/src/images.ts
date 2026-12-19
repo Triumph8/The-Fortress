@@ -9,6 +9,7 @@ import type { Clock, IdGenerator } from "@fortress/core";
 import { isoFromMs } from "@fortress/core";
 import { requireOptionalNativeModule } from "expo";
 import { Directory, File, Paths } from "expo-file-system";
+import { launchImageLibraryAsync } from "expo-image-picker";
 import type { ImageModels } from "./image-models.ts";
 
 export interface ImageStatus {
@@ -32,6 +33,8 @@ export interface ImageRequest {
   seed: number; // 0 … 2^32 − 1
   guidance: number;
   output: string; // where the PNG is written
+  startImage?: string; // a photo to start from (a file path); the engine crops and scales it
+  strength?: number; // how much of the photo to change, 0.1 … 0.95 (only with startImage)
 }
 
 export interface ImageBridge {
@@ -97,7 +100,13 @@ export interface ImageRecord {
   width: number;
   height: number;
   created_at: string;
+  from_photo?: boolean; // started from one of the person's photos (the photo itself is not kept)
+  strength?: number; // how much of it was changed
 }
+
+/* How much of a photo to change (images-spec §2). */
+export const CHANGE = { light: 0.45, medium: 0.6, strong: 0.75 } as const;
+export type Change = keyof typeof CHANGE;
 
 /* The file operations the gallery needs; the app passes expo-file-system's, tests their own. */
 export interface GalleryFs {
@@ -115,6 +124,27 @@ export const GUIDANCE = 7.5;
 const INDEX = "images.json";
 const join = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`;
 
+/* Choosing a photo to start from. The app passes Apple's photo picker (through expo-image-picker),
+   which needs no Photos permission: the app gets only the photo the person picks, cropped to a
+   square they choose, as a copy in its cache. Tests pass their own. */
+export interface PhotoPicker {
+  pick(): Promise<string | null>; // a file:// URI, or null when cancelled
+  discard(uri: string): Promise<void>; // deletes the copy
+}
+
+export function expoPhotoPicker(): PhotoPicker {
+  return {
+    async pick() {
+      const r = await launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.9, exif: false });
+      return r.canceled ? null : (r.assets[0]?.uri ?? null);
+    },
+    async discard(uri) {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    },
+  };
+}
+
 export type MakeResult = { ok: true; record: ImageRecord } | { ok: false; code: string; message: string };
 export type MakeProgress = { stage: "loading" | "generating" | "saving"; step?: number; of?: number };
 
@@ -123,7 +153,12 @@ export class ImageStudio {
     bridge: ImageBridge; models: ImageModels; fs: GalleryFs; ids: IdGenerator; clock: Clock;
     audit: (detail: Record<string, unknown>) => Promise<void>;
     randomSeed?: () => number; // tests pass a fixed one
+    photos?: PhotoPicker | null;
   }) {}
+
+  get photos(): PhotoPicker | null {
+    return this.d.photos ?? null;
+  }
 
   status() {
     return this.d.bridge.status();
@@ -132,6 +167,11 @@ export class ImageStudio {
   /* Whether the image model is downloaded and checked. */
   async ready(): Promise<boolean> {
     return (await this.d.models.directory(this.d.models.current().id)) !== null;
+  }
+
+  /* Whether its photo part is too, so a picture can start from a photo. */
+  photoReady(): Promise<boolean> {
+    return this.d.models.extraReady(this.d.models.current().id);
   }
 
   async list(): Promise<ImageRecord[]> {
@@ -155,7 +195,7 @@ export class ImageStudio {
 
   /* Makes one picture (images-spec §2). Stop (the signal) cancels it; nothing is kept then. */
   async make(
-    input: { prompt: string; negativePrompt?: string; steps?: number; seed?: number },
+    input: { prompt: string; negativePrompt?: string; steps?: number; seed?: number; photo?: string; change?: Change },
     onProgress: (p: MakeProgress) => void,
     signal: { aborted: boolean; addEventListener(t: "abort", f: () => void): void; removeEventListener(t: "abort", f: () => void): void },
   ): Promise<MakeResult> {
@@ -165,6 +205,9 @@ export class ImageStudio {
     const model = this.d.models.current();
     const directory = await this.d.models.directory(model.id);
     if (!directory) return { ok: false, code: "not-downloaded", message: `${model.title} is not on this iPhone yet. Download it in Settings → On-device models.` };
+    if (input.photo && !(await this.photoReady())) {
+      return { ok: false, code: "no-photo-part", message: `Starting from a photo needs the ${model.extra?.title.toLowerCase() ?? "photo part"} of ${model.title}. Download it in Settings → On-device models.` };
+    }
     const st = await this.d.bridge.status();
     if (st.availability !== "available") {
       return { ok: false, code: "unavailable", message: st.reason === "simulator" ? "Images cannot be made in the iOS Simulator." : "This build of the app cannot make images." };
@@ -176,12 +219,15 @@ export class ImageStudio {
     const file = `${id}.png`;
     await this.d.fs.ensureRoot();
     const output = join(this.d.fs.root, file);
+    const photo = input.photo ? decodeURIComponent(input.photo.replace(/^file:\/\//, "")) : null;
+    const strength = photo ? CHANGE[input.change ?? "medium"] : null;
 
     const outcome = await new Promise<ImageEvent>((resolve) => {
       let run: { cancel(): void } | null = null;
       let settled = false;
       const stop = () => run?.cancel();
-      run = this.d.bridge.run({ directory, prompt, negativePrompt, steps, seed, guidance: GUIDANCE, output }, (e) => {
+      const request: ImageRequest = { directory, prompt, negativePrompt, steps, seed, guidance: GUIDANCE, output, ...(photo && strength ? { startImage: photo, strength } : {}) };
+      run = this.d.bridge.run(request, (e) => {
         if (e.type === "stage") onProgress({ stage: e.stage });
         else if (e.type === "progress") onProgress({ stage: "generating", step: e.step, of: e.of });
         else {
@@ -206,9 +252,10 @@ export class ImageStudio {
     const record: ImageRecord = {
       id, file, prompt, negative_prompt: negativePrompt, seed, steps, guidance: GUIDANCE, model: model.id, revision: model.revision,
       width: outcome.width, height: outcome.height, created_at: isoFromMs(this.d.clock.nowMs()),
+      ...(strength ? { from_photo: true, strength } : {}),
     };
     await this.save([record, ...(await this.list())]);
-    await this.d.audit({ action: "image-created", image: id, model: model.id, steps, seed });
+    await this.d.audit({ action: "image-created", image: id, model: model.id, steps, seed, ...(strength ? { from_photo: true, strength } : {}) });
     return { ok: true, record };
   }
 

@@ -23,6 +23,7 @@
       "expo-router",
       "expo-status-bar",
       ["expo-sqlite", { "enableFTS": true }],
+      ["expo-image-picker", { "photosPermission": "The Fortress opens a photo only when you choose one, to start a picture from it on this iPhone.", "cameraPermission": false, "microphonePermission": false }],
       "./plugins/with-mlx.js"
     ],
     "experiments": { "typedRoutes": false }

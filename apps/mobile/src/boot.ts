@@ -15,7 +15,7 @@ import { nativeFiles } from "./device-files.ts";
 import { nativeDocuments } from "./documents.ts";
 import { nativeEmbeddings } from "./embeddings.ts";
 import { nativeFoundationModels } from "./foundation-models.ts";
-import { expoGalleryFs, nativeImages } from "./images.ts";
+import { expoGalleryFs, expoPhotoPicker, nativeImages } from "./images.ts";
 import { expoModelFs, nativeMlx } from "./mlx.ts";
 import { Runtime } from "./runtime.ts";
 
@@ -45,7 +45,7 @@ export async function bootNative(): Promise<Runtime> {
     build: () => readBuildInfo(driver, textDecoding(), foundationModels, documents, embeddings, mlx?.bridge ?? null, images?.bridge ?? null),
     foundationModels,
     mlx: mlx ? { bridge: mlx.bridge, fs: expoModelFs(mlx.excludeFromBackup) } : null,
-    images: images ? { bridge: images.bridge, fs: expoModelFs(images.excludeFromBackup, "image-models"), gallery: expoGalleryFs() } : null,
+    images: images ? { bridge: images.bridge, fs: expoModelFs(images.excludeFromBackup, "image-models"), gallery: expoGalleryFs(), photos: expoPhotoPicker() } : null,
     hash: nativeHash,
     ...(documents ? { pdf: documents.pdf, ocr: documents.ocr } : {}),
     files: nativeFiles,

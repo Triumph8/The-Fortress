@@ -7,7 +7,7 @@ import { NETWORK_SETTINGS } from "@fortress/core";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { errorText, useApp } from "../context.ts";
-import type { DownloadableModel, DownloadJob, ModelFiles, ModelState } from "../mlx-models.ts";
+import { type DownloadableModel, type DownloadJob, downloadBytes, type ModelFiles, type ModelState } from "../mlx-models.ts";
 import { Button, Muted, Notice, Panel, SectionLabel, Tag } from "../ui/kit.tsx";
 import { color, font } from "../ui/theme.ts";
 
@@ -117,19 +117,25 @@ function ModelSection<M extends DownloadableModel>({ title, intro, models, statu
       <SectionLabel>{title}</SectionLabel>
       <Muted small>{intro}</Muted>
       {status && status.availability !== "available" && <Notice>{whyNot[status.reason ?? ""] ?? `${engine} is not available (${status.reason ?? "no reason given"}).`}</Notice>}
-      {states?.map(({ model: m, state, bytesOnDisk }) => {
+      {states?.map(({ model: m, state, bytesOnDisk, extra }) => {
         const job = jobs[m.id];
-        const size = m.files.reduce((n, f) => n + f.bytes, 0);
+        const total = downloadBytes(m);
+        const needed = total - Math.min(bytesOnDisk, total);
+        const extraSize = (m.extra?.files ?? []).reduce((n, f) => n + f.bytes, 0);
+        const extraMissing = state === "ready" && m.extra && extra !== "ready";
         const tight = m.runMemoryBytes && status?.memoryBytes && status.memoryBytes < m.runMemoryBytes;
         return (
           <View key={m.id} style={s.model} accessibilityLabel={m.title}>
             <Text style={s.strong}>{m.title}</Text>
             <View style={s.tags}>
-              <Tag>{megabytes(size)}</Tag>
+              <Tag>{megabytes(total)}</Tag>
               <Tag>{m.license}</Tag>
               {job ? <Tag tone="cyan">Downloading</Tag> : state === "ready" ? <Tag tone="ok">On this iPhone</Tag> : state === "partial" ? <Tag tone="amber">Partly downloaded</Tag> : null}
             </View>
             <Muted small>{m.note}</Muted>
+            {m.extra && state === "ready" && (
+              <Muted small>{extra === "ready" ? `${m.extra.title}: on this iPhone.` : `${m.extra.title} (${megabytes(extraSize)}): not downloaded yet. It is needed to start a picture from a photo.`}</Muted>
+            )}
             {tight ? (
               <Notice tone="amber">
                 {`May not fit: it needs about ${megabytes(m.runMemoryBytes!)} of memory, and iOS reports ${megabytes(status!.memoryBytes!)} free for the app right now. If it does not fit, iOS closes the app while the model loads; nothing is lost. Closing other apps, or reopening this one so no other model is loaded, frees memory.`}
@@ -137,14 +143,14 @@ function ModelSection<M extends DownloadableModel>({ title, intro, models, statu
             ) : null}
             {job && (
               <Text style={s.progress} accessibilityLabel={`${m.title} download progress`}>
-                {megabytes(job.done)} of {megabytes(job.total || size)}
+                {megabytes(job.done)} of {megabytes(job.total || total)}
               </Text>
             )}
             {message?.id === m.id && <Notice tone={message.tone}>{message.text}</Notice>}
             {asking === m.id && (
               <View style={s.box}>
                 <Text style={s.body}>
-                  Download {megabytes(size - (state === "partial" ? Math.min(bytesOnDisk, size) : 0))} from huggingface.co ({m.repo}) over the internet?
+                  Download {megabytes(needed)} from huggingface.co ({m.repo}) over the internet?
                   Use Wi-Fi if your data plan is limited.
                 </Text>
                 <View style={s.row}>
@@ -165,9 +171,14 @@ function ModelSection<M extends DownloadableModel>({ title, intro, models, statu
             <View style={s.row}>
               {job ? (
                 <Button small title="Stop" label={`Stop downloading ${m.title}`} onPress={() => models.stop(m.id)} />
-              ) : state !== "ready" && asking !== m.id ? (
+              ) : (state !== "ready" || extraMissing) && asking !== m.id ? (
                 internet
-                  ? <Button small title={state === "partial" ? "Continue download…" : "Download…"} label={`Download ${m.title}`} onPress={() => setAsking(m.id)} />
+                  ? (
+                    <Button small
+                      title={extraMissing ? `Download ${m.extra!.title.toLowerCase()}…` : state === "partial" ? "Continue download…" : "Download…"}
+                      label={extraMissing ? `Download ${m.extra!.title.toLowerCase()} of ${m.title}` : `Download ${m.title}`}
+                      onPress={() => setAsking(m.id)} />
+                  )
                   : <Muted small>Switch on Internet in Network above to download.</Muted>
               ) : null}
               {state === "ready" && action(m)}

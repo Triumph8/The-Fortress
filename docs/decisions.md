@@ -179,3 +179,8 @@ be shared or deleted. Apple's `ml-stable-diffusion` Swift package is pinned at 1
 version that does not require an old swift-transformers. The model has no safety checker; the app
 says so. No cloud service, and the Internet switch is needed only to download the model. Spec:
 `contracts/images-spec.md`.
+**Addition (owner, 2026-12-19): start from a photo.** Told first that this model redraws a photo to
+match a description rather than following edits, and that faces drift as it changes more, the owner
+chose to build it. The image encoder (68 MB) is an optional "photo part" of the same model; Apple's
+photo picker (expo-image-picker, no Photos permission, no camera) supplies one photo; Light, Medium
+or Strong sets how much changes.

@@ -16,7 +16,7 @@ import { McpConnections, type McpServerInfo, mcpTools, refreshServer } from "@fo
 import { buildProvider, embeddingAccess, type FoundationModelsBridge, type MlxBridge, type MlxCatalogModel } from "@fortress/providers";
 import { MlxModels, type ModelFs } from "./mlx-models.ts";
 import { type ImageCatalogModel, ImageModels } from "./image-models.ts";
-import { type GalleryFs, type ImageBridge, ImageStudio } from "./images.ts";
+import { type GalleryFs, type ImageBridge, ImageStudio, type PhotoPicker } from "./images.ts";
 import { unzipBundle, zipBundle } from "@fortress/storage";
 import type { BuildInfo } from "./build-info.ts";
 import type { DeviceFiles } from "./device-files.ts";
@@ -41,7 +41,7 @@ export interface RuntimeOptions {
   /* MLX models (M6b): the native module and where model files are kept; null when this build has none. */
   mlx?: { bridge: MlxBridge; fs: ModelFs; catalog?: readonly MlxCatalogModel[] } | null;
   /* On-device images (D23): the native engine, the model files' folder and the pictures' folder. */
-  images?: { bridge: ImageBridge; fs: ModelFs; gallery: GalleryFs; catalog?: readonly ImageCatalogModel[]; randomSeed?: () => number } | null;
+  images?: { bridge: ImageBridge; fs: ModelFs; gallery: GalleryFs; catalog?: readonly ImageCatalogModel[]; randomSeed?: () => number; photos?: PhotoPicker } | null;
   /* SHA-256 of imported files (the library's duplicate check). */
   hash: Hasher;
   /* PDF text and text recognition (the documents module); without them, PDFs and images are kept
@@ -101,6 +101,7 @@ export class Runtime {
       ? new ImageStudio({
         bridge: opts.images.bridge, models: this.imageModels, fs: opts.images.gallery, ids, clock, audit: (d) => this.audit("data", d),
         ...(opts.images.randomSeed ? { randomSeed: opts.images.randomSeed } : {}),
+        photos: opts.images.photos ?? null,
       })
       : null;
     this.personalities = new PersonalityService(store, clock, ids);

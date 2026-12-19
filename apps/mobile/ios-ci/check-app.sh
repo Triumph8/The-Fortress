@@ -66,6 +66,12 @@ while read -r bin; do
   if otool -L "$bin" | grep "/CoreML.framework/" >/dev/null; then coreml=yes; fi
 done < <(binaries)
 [ "$coreml" = yes ] || fail "Core ML is not linked: images could not be made"
+# Starting a picture from a photo (D23) uses Apple's photo picker: the Photos text is there, and the
+# camera and microphone are not asked for.
+[ -n "$(get NSPhotoLibraryUsageDescription 2>/dev/null)" ] || fail "no Photos usage text in Info.plist"
+for key in NSCameraUsageDescription NSMicrophoneUsageDescription; do
+  [ -z "$(get "$key" 2>/dev/null)" ] || fail "Info.plist asks for $key, which the app does not use"
+done
 # The app icon (assets/icon.png): named in Info.plist and compiled into the asset catalog.
 [ "$(get CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" = "AppIcon" ] || fail "no app icon named in Info.plist"
 icons=$(ls "$app" | grep -c '^AppIcon.*\.png$' || true)

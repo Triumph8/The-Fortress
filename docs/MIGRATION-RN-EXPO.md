@@ -289,6 +289,7 @@ and each of its tools stays off for every personality until the person turns it 
 | T16 | Qwen3.5 4B on the iPhone: the memory figure in *This build* and the "May not fit" warning agree; downloaded on Wi-Fi after confirming its size, it answers with no network, or, if iOS closes the app while loading it, the figure is recorded and the smaller models still work (added with D21) |
 | T17 | Web research on the iPhone: with Internet on, *Search the web* answers from Wikipedia with numbered citations and a *Sources (web)* list; a pasted link is read instead of searching; *Web report* gives a titled report; each request is in the audit log; with Internet off nothing is sent (added with D22) |
 | T18 | Images on the iPhone: the image model downloads (1.07 GB) and the Images tab appears; a picture is made from a description, also in airplane mode, with step progress; Stop keeps nothing; Share offers Save Image; Delete asks first; *This build* says Image generation is available (added with D23) |
+| T19 | Start from a photo: an image model downloaded earlier stays ready and offers only the 68 MB photo part; Apple's photo picker opens with no permission prompt; Light, Medium and Strong change the photo increasingly; the picture is marked "from a photo"; Remove photo goes back to text only (added with the D23 addition) |
 | T15 | Progress on the iPhone: off by default (no tab); switched on, a track, a skill with a level and a daily quest; Done adds the quest's XP once a day; in a System session with Apple's model, a proposal waits on the Progress tab and counts only after Confirm; an export includes the records (added at M6) |
 
 **Results on the owner's iPhone 15 Pro** (sideloaded with Sideloadly and a free Apple ID; build of
@@ -494,5 +495,8 @@ ad8f0b3, iPhone build run 49567650306):
      pictures; *Delete all data* includes them.
    * *Screens*: the *Image model* section in *On-device models*, the *Images* tab (listed once the
      model is ready), the *This build* row.
+   * *Start from a photo (T19)*: the image encoder as an optional "photo part" (`extra` files in
+     `ModelFiles`), expo-image-picker for one photo, the engine's crop, scale and `strength`.
+     `check-app.sh` checks Info.plist has the Photos text and no camera or microphone text.
 
 Rollback: every step is a separate commit on a branch; the web harness keeps working throughout.

@@ -74,8 +74,10 @@ See [ARCHITECTURE.md §10–11](docs/ARCHITECTURE.md).
 * **Images** ([spec](contracts/images-spec.md), D23, iPhone): describe a picture and Stable
   Diffusion makes it on the phone, with no network (512 × 512, about half a minute). The model
   (1.07 GB) is downloaded in *Settings → On-device models* only when you ask; then an *Images* tab
-  appears. Pictures are kept with how they were made, and can be shared or deleted. The model has
-  no filter for unsuitable pictures.
+  appears. A picture can also start from one of your photos (*Start from a photo…*, with a
+  68 MB photo part): you describe the finished picture and choose how much to change; the more it
+  changes, the less faces resemble the person. Pictures are kept with how they were made, and can
+  be shared or deleted. The model has no filter for unsuitable pictures.
 
 * **Dashboard** (M6): models and whether they are available, the network switches, storage, the
   library's indexes, the last export, and what needs your attention, on one screen.
@@ -166,7 +168,7 @@ npm test
 
 ```
 npm run check          # architecture lint, typecheck, 608 tests, build
-npm run check:mobile   # the iPhone app: typecheck, 103 tests, iOS bundle (after npm ci in apps/mobile)
+npm run check:mobile   # the iPhone app: typecheck, 107 tests, iOS bundle (after npm ci in apps/mobile)
 ```
 
 ### REA on this computer (optional)

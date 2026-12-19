@@ -38,9 +38,18 @@ export interface DownloadableModel {
   note: string;
   runMemoryBytes?: number;
   files: MlxCatalogFile[];
+  /* Files for an optional feature, from the same commit (the image model's photo part). The model
+     is ready without them, so a model downloaded before they were added keeps working; a download
+     fetches them with the rest, or on their own for a model that is already ready. */
+  extra?: { title: string; files: MlxCatalogFile[] };
 }
 
-export type ModelState<M extends DownloadableModel = MlxCatalogModel> = { model: M; state: "absent" | "partial" | "ready"; bytesOnDisk: number };
+type FileState = "absent" | "partial" | "ready";
+/* bytesOnDisk counts every file of the model, its extra files included. */
+export type ModelState<M extends DownloadableModel = MlxCatalogModel> = { model: M; state: FileState; bytesOnDisk: number; extra?: FileState };
+
+const allFiles = (m: DownloadableModel) => [...m.files, ...(m.extra?.files ?? [])];
+export const downloadBytes = (m: DownloadableModel) => allFiles(m).reduce((n, f) => n + f.bytes, 0);
 export type DownloadResult = { ok: true } | { ok: false; code: string; message: string };
 
 const MARKER = "fortress-model.json";
@@ -106,16 +115,22 @@ export class ModelFiles<M extends DownloadableModel> {
   async list(): Promise<ModelState<M>[]> {
     return Promise.all(this.catalog.map(async (model) => {
       const dir = this.d.fs.dir(model.id);
-      let bytes = 0;
-      let complete = true;
-      for (const f of model.files) {
-        const n = await this.d.fs.size(join(dir, f.path));
-        if (n === null || n !== f.bytes) complete = false;
-        bytes += n ?? 0;
-        bytes += (await this.d.fs.size(join(dir, `${f.path}.part`))) ?? 0;
-      }
-      const ready = complete && (await this.marked(model));
-      return { model, state: ready ? "ready" : bytes > 0 ? "partial" : "absent", bytesOnDisk: bytes };
+      const marked = await this.marked(model);
+      const scan = async (files: MlxCatalogFile[]) => {
+        let bytes = 0;
+        let complete = true;
+        for (const f of files) {
+          const n = await this.d.fs.size(join(dir, f.path));
+          if (n === null || n !== f.bytes) complete = false;
+          bytes += n ?? 0;
+          bytes += (await this.d.fs.size(join(dir, `${f.path}.part`))) ?? 0;
+        }
+        const state: FileState = complete && marked ? "ready" : bytes > 0 ? "partial" : "absent";
+        return { bytes, state };
+      };
+      const base = await scan(model.files);
+      const extra = model.extra ? await scan(model.extra.files) : null;
+      return { model, state: base.state, bytesOnDisk: base.bytes + (extra?.bytes ?? 0), ...(extra ? { extra: extra.state } : {}) };
     }));
   }
 
@@ -127,6 +142,15 @@ export class ModelFiles<M extends DownloadableModel> {
     const dir = this.d.fs.dir(model.id);
     for (const f of model.files) if ((await this.d.fs.size(join(dir, f.path))) !== f.bytes) return null;
     return dir;
+  }
+
+  /* Whether a ready model's extra files are there too (sizes; hashes were checked on download). */
+  async extraReady(modelId: string): Promise<boolean> {
+    const model = this.model(modelId);
+    const dir = await this.directory(modelId);
+    if (!model?.extra || !dir) return false;
+    for (const f of model.extra.files) if ((await this.d.fs.size(join(dir, f.path))) !== f.bytes) return false;
+    return true;
   }
 
   private async marked(model: M) {
@@ -145,14 +169,14 @@ export class ModelFiles<M extends DownloadableModel> {
     if (!model) return { ok: false, code: "unknown-model", message: "The app does not know that model." };
     const fs = this.d.fs;
     const dir = fs.dir(model.id);
-    const total = model.files.reduce((n, f) => n + f.bytes, 0);
+    const total = downloadBytes(model);
     const kind = this.d.kind;
     await fs.ensureDir(dir);
     await fs.excludeFromBackup(dir);
 
     let done = 0;
     const todo: MlxCatalogFile[] = [];
-    for (const f of model.files) {
+    for (const f of allFiles(model)) {
       if (await this.fileOk(dir, f)) done += f.bytes;
       else todo.push(f);
     }

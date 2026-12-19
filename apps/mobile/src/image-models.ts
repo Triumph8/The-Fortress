@@ -1,7 +1,8 @@
 /* The on-device image model (D23, contracts/images-spec.md): Apple's Core ML conversion of
    Stable Diffusion 2.1 base, pinned to one commit, every file with its size and hash (SHA-256 for
-   large files, Git's blob SHA-1 for small ones, as Hugging Face publishes them). Only what making
-   an image from text needs: the text encoder, the U-Net, the image decoder and the tokenizer.
+   large files, Git's blob SHA-1 for small ones, as Hugging Face publishes them). The text encoder,
+   the U-Net, the image decoder and the tokenizer make an image from text; the image encoder (the
+   "photo part", an extra) lets a picture start from a photo.
    Downloaded, checked and removed like the MLX models (ModelFiles), into image-models/<id>. */
 
 import type { MlxCatalogFile } from "@fortress/providers";
@@ -25,7 +26,7 @@ export const IMAGE_CATALOG: readonly ImageCatalogModel[] = [
     pixels: 512,
     defaultSteps: 20,
     runMemoryBytes: 1_400_000_000,
-    note: "Makes 512 × 512 pictures from a description, on the Neural Engine, with no network. Its licence forbids some uses (for example harming people or deceiving them); read it before use. It has no filter for unsafe images.",
+    note: "Makes 512 × 512 pictures from a description, or from one of your photos and a description, on the Neural Engine, with no network. Its licence forbids some uses (for example harming people or deceiving them); read it before use. It has no filter for unsafe images.",
     files: [
       {path: "TextEncoder.mlmodelc/analytics/coremldata.bin", bytes: 207, sha256: "a26bdd792e919ca3412c0685e74ea507a6de835532f0ec58d780c99b0a7a0193"},
       {path: "TextEncoder.mlmodelc/coremldata.bin", bytes: 839, sha256: "2f0484a1a04e023da06787de4140cf215f9ccd67f93d916dc388b846d8607899"},
@@ -44,7 +45,18 @@ export const IMAGE_CATALOG: readonly ImageCatalogModel[] = [
       {path: "VAEDecoder.mlmodelc/weights/weight.bin", bytes: 98993280, sha256: "2caef4ff7a13ebe71592e39aff32a93ad62f54fb9fd8ea68ce9239550c5ed63b"},
       {path: "merges.txt", bytes: 524657, gitSha1: "bbfec752c9a675946c6dce106def6f35c882dcc2"},
       {path: "vocab.json", bytes: 862328, gitSha1: "182766ce89b439768edadda342519f33802f5364"}
-    ]
+    ],
+    /* The image encoder: needed only to start from a photo (images-spec §2). */
+    extra: {
+      title: "Photo part",
+      files: [
+        {path: "VAEEncoder.mlmodelc/analytics/coremldata.bin", bytes: 207, sha256: "15f5816e1040cbb9124d5d3d9b17ea7cee1e32adda5322b45d992b072bfa352a"},
+        {path: "VAEEncoder.mlmodelc/coremldata.bin", bytes: 775, sha256: "a5fc14b860f094c7935a9df0edbd5f792eca65facc9f76fc1d16537ffe2e6405"},
+        {path: "VAEEncoder.mlmodelc/metadata.json", bytes: 2481, gitSha1: "6406747fb61da9a2a8b28742380b4c43a0407299"},
+        {path: "VAEEncoder.mlmodelc/model.mil", bytes: 139736, gitSha1: "ba42260193cfd2fed142e310d1d6ff5d778f92b7"},
+        {path: "VAEEncoder.mlmodelc/weights/weight.bin", bytes: 68338112, sha256: "be8ea3259f6c51d5f5159b025fd907d5c0d5f244dbf8f9e40f34b22ab90b83bd"}
+      ]
+    }
   }
 ];
 

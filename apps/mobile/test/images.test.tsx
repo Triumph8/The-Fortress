@@ -16,6 +16,7 @@ const INTERNET = { "network.internet.enabled": true };
 
 const VOCAB = enc('{"a":0}');
 const WEIGHTS = enc("unet-weights-0123456789");
+const ENCODER = enc("vae-encoder-weights");
 const TINY: ImageCatalogModel = {
   id: "tiny-sd", title: "Tiny image model", repo: "test/tiny-sd", revision: "abc123", license: "MIT", root: "compiled",
   pixels: 64, defaultSteps: 8, note: "For tests.",
@@ -23,11 +24,27 @@ const TINY: ImageCatalogModel = {
     { path: "vocab.json", bytes: VOCAB.length, gitSha1: gitBlobSha1(VOCAB) },
     { path: "Unet.mlmodelc/weights/weight.bin", bytes: WEIGHTS.length, sha256: sha256(WEIGHTS) },
   ],
+  extra: { title: "Photo part", files: [{ path: "VAEEncoder.mlmodelc/weights/weight.bin", bytes: ENCODER.length, sha256: sha256(ENCODER) }] },
 };
 const SERVED: Record<string, Uint8Array> = {
   "https://huggingface.co/test/tiny-sd/resolve/abc123/compiled/vocab.json": VOCAB,
   "https://huggingface.co/test/tiny-sd/resolve/abc123/compiled/Unet.mlmodelc/weights/weight.bin": WEIGHTS,
+  "https://huggingface.co/test/tiny-sd/resolve/abc123/compiled/VAEEncoder.mlmodelc/weights/weight.bin": ENCODER,
 };
+
+/* A model downloaded by the first images build, before the photo part existed. */
+function installedWithoutPhotoPart(fs: ReturnType<typeof modelFs>) {
+  const dir = "/docs/image-models/tiny-sd";
+  fs.files.set(`${dir}/vocab.json`, VOCAB);
+  fs.files.set(`${dir}/Unet.mlmodelc/weights/weight.bin`, WEIGHTS);
+  fs.files.set(`${dir}/fortress-model.json`, enc(JSON.stringify({ model: "tiny-sd", repo: "test/tiny-sd", revision: "abc123" })));
+}
+
+/* Apple's photo picker, scripted: returns the queued photos in turn, records what was deleted. */
+function photoPicker(queue: (string | null)[]) {
+  const discarded: string[] = [];
+  return { discarded, pick: async () => queue.shift() ?? null, discard: async (uri: string) => void discarded.push(uri) };
+}
 
 /* Files in memory; creating a file whose folder was never made fails, like a real file system. */
 function modelFs() {
@@ -113,14 +130,15 @@ function engine(gallery: ReturnType<typeof galleryFs>, opts: { hold?: boolean } 
   return { bridge, requests, finish: () => finish?.() };
 }
 
-async function withModel(opts: { hold?: boolean; screenEl?: React.ReactElement; downloaded?: boolean } = {}) {
+async function withModel(opts: { hold?: boolean; screenEl?: React.ReactElement; downloaded?: boolean; old?: boolean; photos?: ReturnType<typeof photoPicker> } = {}) {
   const { transport, asked } = hub();
   const fs = modelFs();
+  if (opts.old) installedWithoutPhotoPart(fs);
   const gallery = galleryFs();
   const e = engine(gallery, opts);
   const mounted = await mount(opts.screenEl ?? <ImagesScreen />, {
     transport: transport as never, settings: INTERNET,
-    images: { bridge: e.bridge, fs, gallery, catalog: [TINY], randomSeed: () => 42 },
+    images: { bridge: e.bridge, fs, gallery, catalog: [TINY], randomSeed: () => 42, ...(opts.photos ? { photos: opts.photos } : {}) },
     ...(opts.downloaded ? { seed: async (r) => expect((await r.imageModels!.download("tiny-sd")).ok).toBe(true) } : {}),
   });
   return { ...mounted, fs, gallery, engine: e, asked };
@@ -141,6 +159,10 @@ describe("the image model in the catalog", () => {
     const total = m!.files.reduce((n, f) => n + f.bytes, 0);
     expect(total).toBeGreaterThan(1_000_000_000);
     expect(total).toBeLessThan(1_100_000_000);
+    // The photo part: the image encoder only, about 68 MB, from the same commit.
+    expect(new Set(m!.extra!.files.map((f) => f.path.split("/")[0]))).toEqual(new Set(["VAEEncoder.mlmodelc"]));
+    for (const f of m!.extra!.files) expect(f.sha256 ?? f.gitSha1).toMatch(f.sha256 ? /^[0-9a-f]{64}$/ : /^[0-9a-f]{40}$/);
+    expect(m!.extra!.files.reduce((n, f) => n + f.bytes, 0)).toBe(68_481_311);
   });
 });
 
@@ -153,13 +175,35 @@ describe("downloading the image model", () => {
     expect(await runtime.images!.ready()).toBe(false);
     await fireEvent.press(within(card).getByLabelText("Confirm download of Tiny image model"));
     await within(card).findByText("On this iPhone", {}, { timeout: 5000 });
-    expect(asked).toEqual(Object.keys(SERVED));
+    expect(asked).toEqual(Object.keys(SERVED)); // the photo part comes with it
     expect(fs.files.get("/docs/image-models/tiny-sd/Unet.mlmodelc/weights/weight.bin")).toEqual(WEIGHTS);
     expect(await runtime.images!.ready()).toBe(true);
     expect(within(card).getByText("Ready: open the Images tab.")).toBeTruthy();
     const actions = (await runtime.store.listAudit(50)).map((a) => (a.detail as { action?: string; purpose?: string }).action ?? (a.detail as { purpose?: string }).purpose);
     expect(actions).toContain("image-model-ready");
     expect(actions).toContain("image:download");
+  });
+});
+
+describe("the photo part", () => {
+  it("a model downloaded without it stays ready; Settings offers it alone, and only it is fetched", async () => {
+    const { runtime, asked } = await withModel({ old: true, screenEl: <SettingsScreen /> });
+    expect(await runtime.images!.ready()).toBe(true);
+    expect(await runtime.images!.photoReady()).toBe(false);
+    const card = await screen.findByLabelText("Tiny image model", {}, { timeout: 5000 });
+    expect(within(card).getByText("On this iPhone")).toBeTruthy();
+    expect(within(card).getByText(/Photo part \(0 MB\): not downloaded yet/)).toBeTruthy();
+    await fireEvent.press(within(card).getByLabelText("Download photo part of Tiny image model"));
+    await fireEvent.press(within(card).getByLabelText("Confirm download of Tiny image model"));
+    await within(card).findByText("Photo part: on this iPhone.", {}, { timeout: 5000 });
+    expect(asked).toEqual([Object.keys(SERVED)[2]]);
+    expect(await runtime.images!.photoReady()).toBe(true);
+  });
+
+  it("comes with a new download of the model", async () => {
+    const { runtime, asked } = await withModel({ downloaded: true });
+    expect(asked).toEqual(Object.keys(SERVED));
+    expect(await runtime.images!.photoReady()).toBe(true);
   });
 });
 
@@ -217,6 +261,39 @@ describe("Images", () => {
     await runtime.wipe();
     expect(await runtime.images!.list()).toEqual([]);
     expect([...gallery.files.keys()]).toEqual([]);
+  });
+
+  it("starts from a photo: picked, changed as much as chosen, recorded, and the picker's copy deleted", async () => {
+    const photos = photoPicker(["file:///cache/Image%20Picker/first.jpg", "file:///cache/Image%20Picker/me.jpg"]);
+    const { runtime, engine: e } = await withModel({ downloaded: true, photos });
+    await fireEvent.press(await screen.findByRole("button", { name: "Start from a photo…" }));
+    await screen.findByLabelText("Starting photo");
+    await fireEvent.press(screen.getByRole("button", { name: "Another photo…" }));
+    await waitFor(() => expect(photos.discarded).toEqual(["file:///cache/Image%20Picker/first.jpg"]));
+    expect(screen.getByLabelText("Describe the finished picture")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Strong" }));
+    expect(screen.getByText(/Faces will not look like the person/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Describe the finished picture"), "a man in a red cape, comic-book cover art");
+    await fireEvent.press(screen.getByRole("button", { name: "Make picture" }));
+    await screen.findByLabelText("Picture: a man in a red cape, comic-book cover art", {}, { timeout: 5000 });
+    expect(e.requests[0]).toMatchObject({ startImage: "/cache/Image Picker/me.jpg", strength: 0.75, prompt: "a man in a red cape, comic-book cover art" });
+    const [r] = await runtime.images!.list();
+    expect(r).toMatchObject({ from_photo: true, strength: 0.75 });
+    expect(screen.getByText(/from a photo, strong change/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove photo" }));
+    await waitFor(() => expect(photos.discarded).toEqual(["file:///cache/Image%20Picker/first.jpg", "file:///cache/Image%20Picker/me.jpg"]));
+    expect(screen.queryByLabelText("Starting photo")).toBeNull();
+    expect(screen.getByLabelText("Describe the picture")).toBeTruthy();
+  });
+
+  it("without the photo part, says where to get it and will not start from a photo", async () => {
+    const { runtime, engine: e } = await withModel({ old: true, photos: photoPicker([]) });
+    expect(await screen.findByText(/download the photo part of the model in Settings → On-device models/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start from a photo…" })).toBeNull();
+    expect(await runtime.images!.make({ prompt: "a cape", photo: "file:///cache/me.jpg" }, () => {}, new AbortController().signal)).toMatchObject({
+      ok: false, code: "no-photo-part",
+    });
+    expect(e.requests).toEqual([]);
   });
 
   it("refuses an empty description, and says when the model is not downloaded", async () => {
